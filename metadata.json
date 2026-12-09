@@ -1,0 +1,6 @@
+{
+  "name": "Ratna Traders — Square Ledger",
+  "description": "Square Health & Hygiene distributor daily ledger, due proprietors tracker, monthly incentives, accounts, financial reports, and business insights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
