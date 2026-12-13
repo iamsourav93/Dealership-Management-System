@@ -153,6 +153,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         <div
+          className={`rail-item ${activeView === 'display-slab' ? 'active' : ''}`}
+          onClick={() => onSwitchView('display-slab')}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <line x1="7" y1="9" x2="17" y2="9" />
+            <line x1="7" y1="14" x2="13" y2="14" />
+          </svg>
+          Display/Slab Adjustment
+        </div>
+
+        <div
           className={`rail-item ${activeView === 'accounts' ? 'active' : ''}`}
           onClick={() => onSwitchView('accounts')}
         >

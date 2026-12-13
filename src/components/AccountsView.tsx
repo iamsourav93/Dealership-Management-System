@@ -3,6 +3,7 @@ import {
   AppMode,
   CashCheckEntry,
   ComputedLedgerRow,
+  DisplaySlabRow,
   DueTransaction,
   IncentiveRow,
   InvestorFundEntry,
@@ -23,6 +24,7 @@ interface AccountsViewProps {
   computed: ComputedLedgerRow[];
   proprietors: Proprietor[];
   incentiveRows: IncentiveRow[];
+  displaySlabRows: DisplaySlabRow[];
   openingCash: number;
   openingStock: number;
   investorFunds: InvestorFundEntry[];
@@ -42,6 +44,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   computed,
   proprietors,
   incentiveRows,
+  displaySlabRows,
   openingCash,
   openingStock,
   investorFunds,
@@ -108,7 +111,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
 
   const ledgerFiltered = computed.filter((r) => inRange(parseDisplayDate(r.date)));
 
-  // 1. Cash Account, Fund received by Investor & Fund given to Investor
+  // 1. Cash Account, Fund received by Investor & Fund Provide to Ratna Traders
   const cashPriorRows = computed.filter((r) => beforeRange(parseDisplayDate(r.date)));
   const receivedFundsAll = investorFunds.filter((f) => f.type !== 'given');
   const givenFundsAll = investorFunds.filter((f) => f.type === 'given');
@@ -174,13 +177,34 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   const assetTotal = ledgerFiltered.reduce((s, r) => s + (+(r.R || 0)), 0);
 
   // 6. Square Payable Account
-  const squareOpening = computed
+  const displaySlabFiltered = displaySlabRows.filter((r) => inRange(parseDisplayDate(r.date)));
+  const displaySlabTotal = displaySlabFiltered.reduce((s, r) => s + (+(r.adjustment || 0)), 0);
+
+  const squarePriorRows = computed.filter((r) => beforeRange(parseDisplayDate(r.date)));
+  const squarePriorCommission = squarePriorRows.reduce((s, r) => s + (+(r.N || 0)), 0);
+  const squarePriorIncentive = incentiveRows
     .filter((r) => beforeRange(parseDisplayDate(r.date)))
-    .reduce((s, r) => s + (+(r.Q || 0)) - (+(r.L || 0)), 0);
-  const squareReceivedRaw = ledgerFiltered.reduce((s, r) => s + (+(r.Q || 0)), 0);
-  const squareReceived = squareReceivedRaw - incentiveTotal - expenseTotal;
+    .reduce(
+      (s, r) => s + (+(r.inMarket || 0)) + (+(r.collection || 0)) + (+(r.bonus || 0)),
+      0
+    );
+  const squarePriorDisplaySlab = displaySlabRows
+    .filter((r) => beforeRange(parseDisplayDate(r.date)))
+    .reduce((s, r) => s + (+(r.adjustment || 0)), 0);
+  const squareOpening =
+    squarePriorRows.reduce((s, r) => s + (+(r.productReceived || 0)) - (+(r.L || 0)), 0) -
+    squarePriorCommission -
+    squarePriorIncentive -
+    squarePriorDisplaySlab;
+  const squareReceived = ledgerFiltered.reduce((s, r) => s + (+(r.productReceived || 0)), 0);
   const squareSent = ledgerFiltered.reduce((s, r) => s + (+(r.L || 0)), 0);
-  const squareClosing = squareOpening + squareReceived - squareSent;
+  const squareClosing =
+    squareOpening +
+    squareReceived -
+    squareSent -
+    commissionTotal -
+    incentiveTotal -
+    displaySlabTotal;
 
   // 7. Proprietor Due Account
   const allTx: DueTransaction[] = [];
@@ -212,7 +236,9 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   // 9. Product Stock Account
   const hasStockTracked =
     openingStock !== 0 ||
-    computed.some((r) => +(r.productStock || 0) > 0 || +(r.productReceived || 0) > 0);
+    computed.some(
+      (r) => +(r.productStock || 0) > 0 || +(r.productReceived || 0) > 0 || +(r.Q || 0) !== 0
+    );
   const stockOpening = !hasStockTracked
     ? 0
     : cashPriorRows.length > 0
@@ -222,6 +248,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         : openingStock;
   const stockReceived = ledgerFiltered.reduce((s, r) => s + (+(r.productReceived || 0)), 0);
   const stockDelivered = ledgerFiltered.reduce((s, r) => s + (+(r.C || 0)), 0);
+  const stockAdjustment = ledgerFiltered.reduce((s, r) => s + (+(r.Q || 0)), 0);
   const stockClosing = !hasStockTracked
     ? 0
     : ledgerFiltered.length > 0
@@ -279,7 +306,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   const handleAddGivenFund = () => {
     const amount = Number(givenAmountInput);
     if (!givenDatePicker) {
-      onToast('Please choose a date for the fund given to investor.', 'error');
+      onToast('Please choose a date for Fund Provide to Ratna Traders.', 'error');
       return;
     }
     if (!isFinite(amount) || amount <= 0) {
@@ -422,7 +449,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         onSaveCashCheck={onSaveCashCheck}
         onDeleteCashCheck={onDeleteCashCheck}
         onToast={onToast}
-        defaultOpen={true}
+        defaultOpen={false}
       />
 
       <div className="account-grid">
@@ -457,7 +484,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           {renderRow('Opening Cash', fmtMoney(cashOpening))}
           {renderRow('Cash In (Net Market Cash)', fmtMoney(cashIn), 'pos')}
           {renderRow('Fund received by Investor', fmtMoney(investorFundIn), 'pos')}
-          {renderRow('Fund given to Investor', fmtMoney(investorGivenOut), 'neg')}
+          {renderRow('Fund Provide to Ratna Traders', fmtMoney(investorGivenOut), 'neg')}
           {renderRow('Cash Out (Square + Expenses)', fmtMoney(cashOut), 'neg')}
           <div className="account-closing-row">
             <span className="account-closing-label">Closing Cash</span>
@@ -545,15 +572,15 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           </div>
         </div>
 
-        {/* Fund given to Investor */}
+        {/* Fund Provide to Ratna Traders */}
         <div className="account-card">
-          <div className="account-card-title">Fund given to Investor</div>
+          <div className="account-card-title">Fund Provide to Ratna Traders</div>
           <div className="account-card-sub">
-            বিনিয়োগকারীকে প্রদান করা বা ফেরত দেওয়া টাকা — এটি সরাসরি Cash Account-এর Closing Cash থেকে বাদ যায়।
+            Ratna Traders-কে প্রদান করা তহবিল — এটি সরাসরি Cash Account-এর Closing Cash থেকে বাদ যায়।
           </div>
           {appMode === 'owner' ? (
             <div className="investor-fund-box">
-              <span className="investor-fund-box-label">Add fund given to investor</span>
+              <span className="investor-fund-box-label">Add fund provide to Ratna Traders</span>
               <div className="investor-fund-grid">
                 <input
                   type="date"
@@ -571,7 +598,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               <div className="investor-fund-note-row">
                 <input
                   type="text"
-                  placeholder="Investor / note (optional)"
+                  placeholder="Note (optional)"
                   value={givenNoteInput}
                   onChange={(e) => setGivenNoteInput(e.target.value)}
                 />
@@ -582,7 +609,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             </div>
           ) : (
             <div className="opening-cash-set">
-              <label>Fund given to Investor (set by owner — view only)</label>
+              <label>Fund Provide to Ratna Traders (set by owner — view only)</label>
               <div className="opening-cash-value">{fmtMoney(investorGivenClosing)}</div>
             </div>
           )}
@@ -616,9 +643,9 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           )}
 
           {hasFilter && renderRow('Opening Balance', fmtMoney(investorGivenOpening))}
-          {renderRow('Given in Period', fmtMoney(investorGivenOut), 'neg')}
+          {renderRow('Provided in Period', fmtMoney(investorGivenOut), 'neg')}
           <div className="account-closing-row">
-            <span className="account-closing-label">Total Fund Given</span>
+            <span className="account-closing-label">Total Fund Provided</span>
             <span className="account-closing-val neg">{fmtMoney(investorGivenClosing)}</span>
           </div>
         </div>
@@ -627,11 +654,14 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         <div className="account-card">
           <div className="account-card-title">Square Payable Account</div>
           <div className="account-card-sub">
-            Square-কে কত টাকা এখনও পরিশোধ বাকি — Received from Square বিয়োগ Sent to Square-এর জমাকৃত হিসাব।
+            Square-কে কত টাকা এখনও পরিশোধ বাকি — Received from Square (Product Received) থেকে Sent to Square, Commission, Incentive ও Display/Slab Adjustment বাদ দিয়ে হিসাব।
           </div>
           {renderRow('Opening Balance', fmtMoney(squareOpening))}
-          {renderRow('Product Received (Q)', fmtMoney(squareReceived), 'neg')}
-          {renderRow('Payment Sent (L)', fmtMoney(squareSent), 'pos')}
+          {renderRow('Received from Square (+)', fmtMoney(squareReceived), 'neg')}
+          {renderRow('Sent to Square (-)', fmtMoney(squareSent), 'pos')}
+          {renderRow('Commission (-)', fmtMoney(commissionTotal), 'pos')}
+          {renderRow('Incentive (-)', fmtMoney(incentiveTotal), 'pos')}
+          {renderRow('Display/Slab Adjustment (-)', fmtMoney(displaySlabTotal), 'pos')}
           <div className="account-closing-row">
             <span className="account-closing-label">Payable to Square</span>
             <span className={`account-closing-val ${squareClosing > 0 ? 'neg' : 'pos'}`}>
@@ -661,7 +691,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         <div className="account-card">
           <div className="account-card-title">Product Stock Account</div>
           <div className="account-card-sub">
-            পণ্যের স্টকের হিসাব — পূর্বের স্টক থেকে Product Delivered বিয়োগ ও Product Received যোগ হয়ে অটোমেটিক আপডেট হয়।
+            পণ্যের স্টকের হিসাব — পূর্বের স্টক থেকে Product Delivered বিয়োগ, Product Received যোগ ও Product Adjustment যুক্ত হয়ে অটোমেটিক আপডেট হয়।
           </div>
           {appMode === 'viewer' ? (
             <div className="opening-cash-set">
@@ -689,6 +719,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           {renderRow('Opening Stock', fmtMoney(stockOpening))}
           {renderRow('Product Received (+)', fmtMoney(stockReceived), 'pos')}
           {renderRow('Product Delivered (-)', fmtMoney(stockDelivered), 'neg')}
+          {renderRow('Product Adjustment', fmtMoney(stockAdjustment), stockAdjustment < 0 ? 'neg' : 'pos')}
           <div className="account-closing-row">
             <span className="account-closing-label">Closing Product Stock</span>
             <span className={`account-closing-val ${stockClosing < 0 ? 'neg' : 'pos'}`}>

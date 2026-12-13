@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   CashCheckEntry,
+  DisplaySlabRow,
   FinancialStatementStore,
   IncentiveRow,
   InvestorFundEntry,
@@ -20,6 +21,7 @@ export interface PendingImportState {
   rows: LedgerRow[];
   proprietors: Proprietor[];
   incentiveRows: IncentiveRow[];
+  displaySlabRows?: DisplaySlabRow[];
   investorFunds?: InvestorFundEntry[];
   cashChecks?: CashCheckEntry[];
   monthlyTargets?: Record<string, MonthlyTarget>;
@@ -121,6 +123,13 @@ export const ModalsAndToasts: React.FC<ModalsProps> = ({
           <strong>{pendingImport.incentiveRows.length}</strong> incentive entr
           {pendingImport.incentiveRows.length === 1 ? 'y' : 'ies'}
           <br />
+          {pendingImport.displaySlabRows && pendingImport.displaySlabRows.length > 0 && (
+            <>
+              <strong>{pendingImport.displaySlabRows.length}</strong> Display/Slab adjustment entr
+              {pendingImport.displaySlabRows.length === 1 ? 'y' : 'ies'}
+              <br />
+            </>
+          )}
           {pendingImport.investorFunds && pendingImport.investorFunds.length > 0 && (
             <>
               <strong>{pendingImport.investorFunds.length}</strong> investor fund entr
@@ -336,6 +345,13 @@ export const ModalsAndToasts: React.FC<ModalsProps> = ({
           <div style={{ marginTop: 10 }}>
             <strong>{pendingImport.incentiveRows.length}</strong> monthly incentive entr
             {pendingImport.incentiveRows.length === 1 ? 'y' : 'ies'} found.
+          </div>
+        )}
+
+        {pendingImport.displaySlabRows && pendingImport.displaySlabRows.length > 0 && (
+          <div style={{ marginTop: 10 }}>
+            <strong>{pendingImport.displaySlabRows.length}</strong> Display/Slab adjustment entr
+            {pendingImport.displaySlabRows.length === 1 ? 'y' : 'ies'} found.
           </div>
         )}
 

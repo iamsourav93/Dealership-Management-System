@@ -7,6 +7,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { AccountsView } from './components/AccountsView';
 import { BusinessInsightsView } from './components/BusinessInsightsView';
 import { DailyEntryView } from './components/DailyEntryView';
+import { DisplaySlabAdjustmentView } from './components/DisplaySlabAdjustmentView';
 import { DueProprietorsView } from './components/DueProprietorsView';
 import { FullLedgerView } from './components/FullLedgerView';
 import { ModalsAndToasts, PendingImportState } from './components/Modals';
@@ -19,6 +20,7 @@ import { TrashView } from './components/TrashView';
 import {
   AppMode,
   CashCheckEntry,
+  DisplaySlabRow,
   FinancialStatementStore,
   IncentiveRow,
   InvestorFundEntry,
@@ -36,17 +38,20 @@ import {
   CASH_CHECK_STORAGE_KEY,
   createTrashItem,
   DARK_MODE_KEY,
+  DISPLAY_SLAB_STORAGE_KEY,
   downloadJsonFile,
   fmtMoney,
   formatIncentiveMonth,
   getAppMode,
   getOverdueProprietorCount,
+  getProprietorEffectiveTags,
   getProprietorSummary,
   getTodayDisplayDate,
   INCENTIVE_STORAGE_KEY,
   INSIGHTS_LASTGEN_KEY,
   INVESTOR_FUND_KEY,
   loadCashChecks,
+  loadDisplaySlabData,
   loadFinancialStatementStore,
   loadIncentiveData,
   loadInvestorFunds,
@@ -57,7 +62,7 @@ import {
   loadProprietorsData,
   loadTrashData,
   MONTHLY_TARGET_KEY,
-  normalizeProprietorTags,
+  normalizeProprietorCustomTags,
   OPENING_CASH_KEY,
   OPENING_STOCK_KEY,
   PROPRIETOR_STORAGE_KEY,
@@ -83,6 +88,9 @@ export default function App() {
   const [rows, setRows] = useState<LedgerRow[]>(() => loadLedgerData());
   const [proprietors, setProprietors] = useState<Proprietor[]>(() => loadProprietorsData());
   const [incentiveRows, setIncentiveRows] = useState<IncentiveRow[]>(() => loadIncentiveData());
+  const [displaySlabRows, setDisplaySlabRows] = useState<DisplaySlabRow[]>(() =>
+    loadDisplaySlabData()
+  );
   const [openingCash, setOpeningCash] = useState<number>(() => loadOpeningCash());
   const [openingStock, setOpeningStock] = useState<number>(() => loadOpeningStock());
   const [investorFunds, setInvestorFunds] = useState<InvestorFundEntry[]>(() =>
@@ -158,7 +166,7 @@ export default function App() {
   };
 
   const recordTouchedToday = (
-    kind: 'rows' | 'proprietors' | 'incentives' | 'investorFunds',
+    kind: 'rows' | 'proprietors' | 'incentives' | 'displaySlabs' | 'investorFunds',
     keyVal: string
   ) => {
     try {
@@ -180,7 +188,7 @@ export default function App() {
   };
 
   const getTouchedTodayKeys = (
-    kind: 'rows' | 'proprietors' | 'incentives' | 'investorFunds'
+    kind: 'rows' | 'proprietors' | 'incentives' | 'displaySlabs' | 'investorFunds'
   ): Set<string> => {
     try {
       const storageKey = `ratna_touched_today_${kind}_v1`;
@@ -258,7 +266,7 @@ export default function App() {
     const removed = proprietors[deleteProprietorIndex];
     if (removed) {
       const s = getProprietorSummary(removed);
-      const removedTags = normalizeProprietorTags(removed.tags);
+      const removedTags = getProprietorEffectiveTags(removed).allTags;
       pushToTrash(
         createTrashItem(
           'proprietor',
@@ -321,6 +329,56 @@ export default function App() {
     toast(`Incentive entry for ${r.date} moved to Trash (recoverable for 7 days).`, 'success');
   };
 
+  // Display/Slab Adjustment CRUD
+  const handleSaveDisplaySlab = (
+    entry: Omit<DisplaySlabRow, 'id'> & { id?: string },
+    editIndex: number
+  ) => {
+    const record: DisplaySlabRow = {
+      id:
+        entry.id ||
+        `slab_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      date: entry.date,
+      adjustment: entry.adjustment,
+    };
+    const next =
+      editIndex >= 0
+        ? displaySlabRows.map((r, i) => (i === editIndex ? record : r))
+        : [...displaySlabRows, record];
+    const sorted = sortRowsChronologically(next);
+    setDisplaySlabRows(sorted);
+    localStorage.setItem(DISPLAY_SLAB_STORAGE_KEY, JSON.stringify(sorted));
+    recordTouchedToday('displaySlabs', record.id);
+    toast(
+      editIndex >= 0
+        ? `Display/Slab adjustment for ${record.date} updated.`
+        : `Display/Slab adjustment for ${record.date} saved.`,
+      'success'
+    );
+  };
+
+  const handleDeleteDisplaySlab = (idx: number) => {
+    if (appMode === 'viewer') {
+      toast('This is a read-only copy — deleting is disabled.', 'error');
+      return;
+    }
+    const r = displaySlabRows[idx];
+    if (r) {
+      pushToTrash(
+        createTrashItem(
+          'display_slab',
+          r.date,
+          `Adjustment ${fmtMoney(r.adjustment)}`,
+          r
+        )
+      );
+    }
+    const next = displaySlabRows.filter((_, i) => i !== idx);
+    setDisplaySlabRows(next);
+    localStorage.setItem(DISPLAY_SLAB_STORAGE_KEY, JSON.stringify(next));
+    toast(`Display/Slab adjustment for ${r.date} moved to Trash (recoverable for 7 days).`, 'success');
+  };
+
   // Opening Cash, Opening Stock, Investor Funds & Targets & Insights Timestamp
   const handleSaveOpeningCash = (val: number) => {
     setOpeningCash(val);
@@ -347,7 +405,7 @@ export default function App() {
     recordTouchedToday('investorFunds', newEntry.id);
     toast(
       entry.type === 'given'
-        ? `Fund of ${fmtMoney(entry.amount)} given to investor recorded for ${entry.date}. Closing Cash updated.`
+        ? `Fund of ${fmtMoney(entry.amount)} provided to Ratna Traders recorded for ${entry.date}. Closing Cash updated.`
         : `Investor fund of ${fmtMoney(entry.amount)} recorded for ${entry.date}. Closing Cash updated.`,
       'success'
     );
@@ -361,7 +419,7 @@ export default function App() {
     const removed = investorFunds.find((f) => f.id === id);
     if (removed) {
       const sign = removed.type === 'given' ? '-' : '+';
-      const kindLabel = removed.type === 'given' ? ' (Given to Investor)' : '';
+      const kindLabel = removed.type === 'given' ? ' (Fund Provide to Ratna Traders)' : '';
       pushToTrash(
         createTrashItem(
           'investor_fund',
@@ -408,6 +466,15 @@ export default function App() {
       const sortedI = sortRowsChronologically([...incentiveRows, inc]);
       setIncentiveRows(sortedI);
       localStorage.setItem(INCENTIVE_STORAGE_KEY, JSON.stringify(sortedI));
+    } else if (item.type === 'display_slab') {
+      const slab = item.payload as DisplaySlabRow;
+      if (displaySlabRows.some((s) => s.id === slab.id)) {
+        toast('This Display/Slab adjustment entry is already restored.', 'error');
+        return;
+      }
+      const sortedS = sortRowsChronologically([...displaySlabRows, slab]);
+      setDisplaySlabRows(sortedS);
+      localStorage.setItem(DISPLAY_SLAB_STORAGE_KEY, JSON.stringify(sortedS));
     } else if (item.type === 'investor_fund') {
       const fund = item.payload as InvestorFundEntry;
       if (investorFunds.some((f) => f.id === fund.id)) {
@@ -511,6 +578,7 @@ export default function App() {
     const touchedRowDates = getTouchedTodayKeys('rows');
     const touchedPropNames = getTouchedTodayKeys('proprietors');
     const touchedIncentiveKeys = getTouchedTodayKeys('incentives');
+    const touchedSlabIds = getTouchedTodayKeys('displaySlabs');
     const touchedFundIds = getTouchedTodayKeys('investorFunds');
 
     const todaysRows = rows.filter(
@@ -522,6 +590,9 @@ export default function App() {
     const todaysIncentives = incentiveRows.filter(
       (r) => r.date === todayDisplay || touchedIncentiveKeys.has(`${r.date}__${r.month}`)
     );
+    const todaysDisplaySlabs = displaySlabRows.filter(
+      (s) => s.date === todayDisplay || touchedSlabIds.has(s.id)
+    );
     const todaysInvestorFunds = investorFunds.filter(
       (f) => f.date === todayDisplay || touchedFundIds.has(f.id)
     );
@@ -531,6 +602,7 @@ export default function App() {
       todaysRows.length === 0 &&
       todaysProprietors.length === 0 &&
       todaysIncentives.length === 0 &&
+      todaysDisplaySlabs.length === 0 &&
       todaysInvestorFunds.length === 0 &&
       todaysCashChecks.length === 0
     ) {
@@ -549,6 +621,7 @@ export default function App() {
       rows: todaysRows,
       proprietors: todaysProprietors,
       incentiveRows: todaysIncentives,
+      displaySlabRows: todaysDisplaySlabs,
       investorFunds: todaysInvestorFunds,
       cashChecks: todaysCashChecks,
     };
@@ -565,6 +638,7 @@ export default function App() {
     if (todaysRows.length > 0) parts.push(`${todaysRows.length} ledger record(s)`);
     if (todaysProprietors.length > 0) parts.push(`${todaysProprietors.length} proprietor update(s)`);
     if (todaysIncentives.length > 0) parts.push(`${todaysIncentives.length} incentive record(s)`);
+    if (todaysDisplaySlabs.length > 0) parts.push(`${todaysDisplaySlabs.length} Display/Slab entry(s)`);
     if (todaysInvestorFunds.length > 0) parts.push(`${todaysInvestorFunds.length} investor fund(s)`);
     if (todaysCashChecks.length > 0) parts.push(`${todaysCashChecks.length} cash check(s)`);
     toast(`Exported — ${parts.join(', ')}.`, 'success');
@@ -576,6 +650,7 @@ export default function App() {
       rows.length === 0 &&
       proprietors.length === 0 &&
       incentiveRows.length === 0 &&
+      displaySlabRows.length === 0 &&
       investorFunds.length === 0 &&
       cashChecks.length === 0 &&
       openingCash === 0 &&
@@ -599,6 +674,7 @@ export default function App() {
       rows,
       proprietors,
       incentiveRows,
+      displaySlabRows,
       openingCash,
       openingStock,
       investorFunds,
@@ -634,7 +710,7 @@ export default function App() {
         const importedProprietors: Proprietor[] = (
           Array.isArray(parsed) ? [] : parsed.proprietors || []
         ).map((p: Proprietor & { category?: string }) => {
-          const cleanTags = normalizeProprietorTags(
+          const cleanTags = normalizeProprietorCustomTags(
             p.tags !== undefined ? p.tags : p.category
           );
           return {
@@ -649,6 +725,11 @@ export default function App() {
         const importedIncentives: IncentiveRow[] = Array.isArray(parsed)
           ? []
           : parsed.incentiveRows || [];
+        const importedDisplaySlabs: DisplaySlabRow[] = Array.isArray(parsed)
+          ? []
+          : Array.isArray(parsed.displaySlabRows)
+            ? parsed.displaySlabRows
+            : [];
         const importedInvestorFunds: InvestorFundEntry[] = Array.isArray(parsed)
           ? []
           : parsed.investorFunds || [];
@@ -703,6 +784,7 @@ export default function App() {
           importedRows.length === 0 &&
           importedProprietors.length === 0 &&
           importedIncentives.length === 0 &&
+          importedDisplaySlabs.length === 0 &&
           importedInvestorFunds.length === 0 &&
           importedCashChecks.length === 0 &&
           !(isFullBackup && (hasOpeningCash || hasOpeningStock || importedTrash.length > 0 || (importedMonthlyTargets && Object.keys(importedMonthlyTargets).length > 0) || (importedStatementStore && Object.keys(importedStatementStore.byMonth).length > 0)))
@@ -727,6 +809,7 @@ export default function App() {
             rows: importedRows,
             proprietors: importedProprietors,
             incentiveRows: importedIncentives,
+            displaySlabRows: importedDisplaySlabs,
             investorFunds: importedInvestorFunds,
             cashChecks: importedCashChecks,
             monthlyTargets: importedMonthlyTargets,
@@ -759,6 +842,7 @@ export default function App() {
           rows: rowDedupe.deduped,
           proprietors: propDedupe.deduped,
           incentiveRows: importedIncentives,
+          displaySlabRows: importedDisplaySlabs,
           investorFunds: importedInvestorFunds,
           cashChecks: importedCashChecks,
           rowDupes: rowDedupe.dupeKeys,
@@ -801,6 +885,10 @@ export default function App() {
       setIncentiveRows(sortedIncentives);
       localStorage.setItem(INCENTIVE_STORAGE_KEY, JSON.stringify(sortedIncentives));
 
+      const sortedSlabs = sortRowsChronologically(pendingImport.displaySlabRows || []);
+      setDisplaySlabRows(sortedSlabs);
+      localStorage.setItem(DISPLAY_SLAB_STORAGE_KEY, JSON.stringify(sortedSlabs));
+
       const sortedFunds = sortRowsChronologically(pendingImport.investorFunds || []);
       setInvestorFunds(sortedFunds);
       localStorage.setItem(INVESTOR_FUND_KEY, JSON.stringify(sortedFunds));
@@ -842,6 +930,7 @@ export default function App() {
     let importedRowCount = 0;
     let importedProprietorCount = 0;
     let importedIncentiveCount = 0;
+    let importedSlabCount = 0;
     let importedFundCount = 0;
     let importedCheckCount = 0;
 
@@ -883,6 +972,19 @@ export default function App() {
       setIncentiveRows(sortedI);
       localStorage.setItem(INCENTIVE_STORAGE_KEY, JSON.stringify(sortedI));
       importedIncentiveCount = pendingImport.incentiveRows.length;
+    }
+
+    if (pendingImport.displaySlabRows && pendingImport.displaySlabRows.length > 0) {
+      const mergedSlabs = [...displaySlabRows];
+      pendingImport.displaySlabRows.forEach((importedS) => {
+        const idx = mergedSlabs.findIndex((s) => s.id === importedS.id);
+        if (idx >= 0) mergedSlabs[idx] = importedS;
+        else mergedSlabs.push(importedS);
+      });
+      const sortedS = sortRowsChronologically(mergedSlabs);
+      setDisplaySlabRows(sortedS);
+      localStorage.setItem(DISPLAY_SLAB_STORAGE_KEY, JSON.stringify(sortedS));
+      importedSlabCount = pendingImport.displaySlabRows.length;
     }
 
     if (pendingImport.investorFunds && pendingImport.investorFunds.length > 0) {
@@ -927,6 +1029,11 @@ export default function App() {
     if (importedIncentiveCount > 0) {
       parts.push(
         `${importedIncentiveCount} incentive entr${importedIncentiveCount === 1 ? 'y' : 'ies'}`
+      );
+    }
+    if (importedSlabCount > 0) {
+      parts.push(
+        `${importedSlabCount} Display/Slab entr${importedSlabCount === 1 ? 'y' : 'ies'}`
       );
     }
     if (importedFundCount > 0) {
@@ -993,12 +1100,9 @@ export default function App() {
             proprietors={proprietors}
             openingCash={openingCash}
             investorFunds={investorFunds}
-            cashChecks={cashChecks}
             lastFullBackup={lastFullBackup}
             monthlyTargets={monthlyTargets}
             onSaveMonthlyTarget={handleSaveMonthlyTarget}
-            onSaveCashCheck={handleSaveCashCheck}
-            onDeleteCashCheck={handleDeleteCashCheck}
             onExportBackup={handleExportBackup}
             onExportFullBackup={handleExportFullBackup}
             onOpenProprietorDetail={handleOpenProprietorDetail}
@@ -1073,6 +1177,18 @@ export default function App() {
           />
         )}
 
+        {currentView === 'display-slab' && (
+          <DisplaySlabAdjustmentView
+            appMode={appMode}
+            todayDisplayLabel={todayDisplayLabel}
+            rows={displaySlabRows}
+            onSaveEntry={handleSaveDisplaySlab}
+            onDeleteEntry={handleDeleteDisplaySlab}
+            onRequestDiscard={(fn) => setPendingDiscardFn(() => fn)}
+            onToast={toast}
+          />
+        )}
+
         {currentView === 'accounts' && (
           <AccountsView
             appMode={appMode}
@@ -1080,6 +1196,7 @@ export default function App() {
             computed={computed}
             proprietors={proprietors}
             incentiveRows={incentiveRows}
+            displaySlabRows={displaySlabRows}
             openingCash={openingCash}
             openingStock={openingStock}
             investorFunds={investorFunds}
@@ -1100,6 +1217,7 @@ export default function App() {
             computed={computed}
             proprietors={proprietors}
             incentiveRows={incentiveRows}
+            displaySlabRows={displaySlabRows}
             openingCash={openingCash}
             openingStock={openingStock}
             investorFunds={investorFunds}
@@ -1114,6 +1232,7 @@ export default function App() {
             computed={computed}
             proprietors={proprietors}
             incentiveRows={incentiveRows}
+            displaySlabRows={displaySlabRows}
             lastGenerated={insightsLastGen}
             onMarkGenerated={handleMarkInsightsGenerated}
             onToast={toast}

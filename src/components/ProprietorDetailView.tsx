@@ -9,12 +9,12 @@ import {
   buildWhatsAppUrlWithMessage,
   copyTextToClipboard,
   fmtMoney,
+  getProprietorEffectiveTags,
   getProprietorOverdueDays,
   getProprietorSummary,
   getProprietorTagTone,
   getTodayDisplayDate,
   MONTH_NAMES_SHORT,
-  normalizeProprietorTags,
   numClass,
   parseDisplayDate,
   pickerToDisplay,
@@ -60,7 +60,8 @@ export const ProprietorDetailView: React.FC<ProprietorDetailViewProps> = ({
   const [txDueCollectionDate, setTxDueCollectionDate] = useState('');
 
   const summary = useMemo(() => getProprietorSummary(proprietor), [proprietor]);
-  const tags = useMemo(() => normalizeProprietorTags(proprietor.tags), [proprietor.tags]);
+  const effectiveTags = useMemo(() => getProprietorEffectiveTags(proprietor), [proprietor]);
+  const tags = effectiveTags.allTags;
   const overdueDays = useMemo(() => getProprietorOverdueDays(proprietor), [proprietor]);
   const isOverdue30 = overdueDays !== null && overdueDays >= 30;
   const callUrl = buildProprietorCallUrl(proprietor.mobile);
@@ -478,12 +479,23 @@ export const ProprietorDetailView: React.FC<ProprietorDetailViewProps> = ({
             </div>
             {tags.length > 0 && (
               <div className="prop-detail-tags-row">
-                {tags.map((tag) => (
-                  <span key={tag} className={`prop-tag-badge tone-${getProprietorTagTone(tag)}`}>
-                    <span className="prop-tag-dot" />
-                    {tag}
-                  </span>
-                ))}
+                {tags.map((tag) => {
+                  const isAuto = effectiveTags.autoCategory?.label === tag;
+                  return (
+                    <span
+                      key={tag}
+                      className={`prop-tag-badge tone-${getProprietorTagTone(tag)}`}
+                      title={
+                        isAuto && effectiveTags.autoCategory
+                          ? `স্বয়ংক্রিয় ক্যাটাগরি (${effectiveTags.autoCategory.days} দিন)`
+                          : undefined
+                      }
+                    >
+                      <span className="prop-tag-dot" />
+                      {tag}
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>

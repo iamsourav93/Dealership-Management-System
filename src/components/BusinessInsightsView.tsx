@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ComputedLedgerRow,
+  DisplaySlabRow,
   IncentiveRow,
   InsightItem,
   Proprietor,
@@ -12,6 +13,7 @@ interface BusinessInsightsViewProps {
   computed: ComputedLedgerRow[];
   proprietors: Proprietor[];
   incentiveRows: IncentiveRow[];
+  displaySlabRows: DisplaySlabRow[];
   lastGenerated: string | null;
   onMarkGenerated: (isoString: string) => void;
   onToast: (msg: string, type?: '' | 'success' | 'error') => void;
@@ -22,6 +24,7 @@ export const BusinessInsightsView: React.FC<BusinessInsightsViewProps> = ({
   computed,
   proprietors,
   incentiveRows,
+  displaySlabRows,
   lastGenerated,
   onMarkGenerated,
   onToast,
@@ -30,7 +33,7 @@ export const BusinessInsightsView: React.FC<BusinessInsightsViewProps> = ({
   const [insights, setInsights] = useState<InsightItem[]>([]);
 
   const handleGenerate = () => {
-    const items = computeBusinessInsights(computed, proprietors, incentiveRows);
+    const items = computeBusinessInsights(computed, proprietors, incentiveRows, displaySlabRows);
     setInsights(items);
     setGeneratedOnce(true);
     if (computed.length > 0) {

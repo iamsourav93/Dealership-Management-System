@@ -7,6 +7,7 @@ export type ViewName =
   | 'proprietors'
   | 'proprietor-detail'
   | 'incentive'
+  | 'display-slab'
   | 'accounts'
   | 'monthlyreport'
   | 'insights'
@@ -19,7 +20,7 @@ export type PresetMode = 'all' | 'this-month' | 'last-month' | 'custom';
 export interface LedgerRow {
   date: string; // dd/mm/yyyy
   C: number;    // Product delivered
-  Q?: number;   // Product received from Square
+  Q?: number;   // Product Adjustment
   F: number;    // Due collection
   H: number;    // Delivery cost
   J: number;    // Today's due
@@ -33,15 +34,14 @@ export interface LedgerRow {
 }
 
 export interface CalculatedFields {
-  B: number; // Due, yesterday (Opening Due)
-  D: number; // Collection target
+  D: number; // Collection target (Previous Closing Due + Product Delivered)
   E: number; // Delivered collection
   G: number; // Total collection (Day's Collection)
   I: number; // Market cash (Net Market Cash)
   K: number; // Due to date (Closing Due)
   N: number; // Commission Received (4.4% of C)
   O: number; // Cash in hand (Closing Cash)
-  currentProductStock: number; // Opening/Previous Stock - Product Delivered + Product Received
+  currentProductStock: number; // Opening/Previous Stock - Product Delivered + Product Received + Product Adjustment
 }
 
 export type ComputedLedgerRow = LedgerRow & CalculatedFields;
@@ -53,11 +53,18 @@ export interface DueTransaction {
   dueCollectionDate: string;
 }
 
-export type ProprietorTagTone = 'good' | 'risk' | 'watch' | 'vip' | 'neutral';
+export type ProprietorTagTone = 'good' | 'risk' | 'high-risk' | 'watch' | 'vip' | 'neutral';
 
 export interface ProprietorTagPreset {
   label: string;
   tone: ProprietorTagTone;
+}
+
+export interface ProprietorAutoCategory {
+  label: string;
+  tone: ProprietorTagTone;
+  days: number;
+  basis: 'open' | 'settled';
 }
 
 export interface Proprietor {
@@ -83,6 +90,12 @@ export interface IncentiveRow {
   inMarket: number;
   collection: number;
   bonus: number;
+}
+
+export interface DisplaySlabRow {
+  id: string;
+  date: string;       // dd/mm/yyyy
+  adjustment: number; // BDT amount
 }
 
 export interface InvestorFundEntry {
@@ -140,7 +153,7 @@ export interface ToastItem {
   type: '' | 'success' | 'error';
 }
 
-export type TrashItemType = 'ledger' | 'proprietor' | 'incentive' | 'investor_fund';
+export type TrashItemType = 'ledger' | 'proprietor' | 'incentive' | 'display_slab' | 'investor_fund';
 
 export interface TrashItem {
   id: string;
@@ -149,7 +162,7 @@ export interface TrashItem {
   expiresAt: string;
   label: string;
   summary: string;
-  payload: LedgerRow | Proprietor | IncentiveRow | InvestorFundEntry;
+  payload: LedgerRow | Proprietor | IncentiveRow | DisplaySlabRow | InvestorFundEntry;
 }
 
 export interface CashCheckEntry {

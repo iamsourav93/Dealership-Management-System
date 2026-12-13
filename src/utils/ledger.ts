@@ -3,6 +3,7 @@ import {
   CalculatedFields,
   CashCheckEntry,
   ComputedLedgerRow,
+  DisplaySlabRow,
   DueReconciliationSummary,
   DueTransaction,
   FinancialStatementStore,
@@ -14,6 +15,7 @@ import {
   MonthlyTarget,
   PeriodMode,
   Proprietor,
+  ProprietorAutoCategory,
   ProprietorSummary,
   ProprietorTagPreset,
   ProprietorTagTone,
@@ -34,6 +36,7 @@ export function getAppMode(): AppMode {
 export const STORAGE_KEY = 'ratna_ledger_v2';
 export const PROPRIETOR_STORAGE_KEY = 'ratna_proprietors_v1';
 export const INCENTIVE_STORAGE_KEY = 'ratna_incentive_v1';
+export const DISPLAY_SLAB_STORAGE_KEY = 'ratna_display_slab_v1';
 export const OPENING_CASH_KEY = 'ratna_opening_cash_v1';
 export const OPENING_STOCK_KEY = 'ratna_opening_stock_v1';
 export const INVESTOR_FUND_KEY = 'ratna_investor_fund_v1';
@@ -82,13 +85,29 @@ export function loadLedgerData(): LedgerRow[] {
   return JSON.parse(JSON.stringify(SEED_DATA));
 }
 
-export const PROPRIETOR_TAG_PRESETS: ProprietorTagPreset[] = [
+export const AUTO_PROPRIETOR_CATEGORIES: ProprietorTagPreset[] = [
   { label: 'নিয়মিত পরিশোধকারী', tone: 'good' },
-  { label: 'ঝুঁকিপূর্ণ', tone: 'risk' },
   { label: 'ধীর পরিশোধ', tone: 'watch' },
+  { label: 'ঝুঁকিপূর্ণ', tone: 'risk' },
+  { label: 'উচ্চ ঝুঁকিপূর্ণ', tone: 'high-risk' },
+];
+
+export const PROPRIETOR_TAG_PRESETS: ProprietorTagPreset[] = [
   { label: 'বিশ্বস্ত / VIP', tone: 'vip' },
   { label: 'নতুন দোকান', tone: 'neutral' },
 ];
+
+const AUTO_CATEGORY_LABELS_LOWER = new Set([
+  'নিয়মিত পরিশোধকারী',
+  'ধীর পরিশোধ',
+  'ঝুঁকিপূর্ণ',
+  'উচ্চ ঝুঁকিপূর্ণ',
+  'uccho ঝুঁকিপূর্ণ',
+]);
+
+export function isAutoProprietorCategoryTag(tag: string): boolean {
+  return AUTO_CATEGORY_LABELS_LOWER.has((tag || '').trim().toLowerCase());
+}
 
 export function normalizeProprietorTags(rawTags: unknown): string[] {
   const arr = Array.isArray(rawTags)
@@ -111,11 +130,18 @@ export function normalizeProprietorTags(rawTags: unknown): string[] {
   return clean;
 }
 
+export function normalizeProprietorCustomTags(rawTags: unknown): string[] {
+  return normalizeProprietorTags(rawTags).filter((t) => !isAutoProprietorCategoryTag(t));
+}
+
 export function getProprietorTagTone(tag: string): ProprietorTagTone {
   const trimmed = (tag || '').trim();
+  const autoPreset = AUTO_PROPRIETOR_CATEGORIES.find((p) => p.label === trimmed);
+  if (autoPreset) return autoPreset.tone;
   const preset = PROPRIETOR_TAG_PRESETS.find((p) => p.label === trimmed);
   if (preset) return preset.tone;
   const lower = trimmed.toLowerCase();
+  if (/উচ্চ\s*ঝুঁকি|uccho\s*ঝুঁকি|high[\s-]*risk/.test(lower)) return 'high-risk';
   if (/ঝুঁকি|risk|বকেয়া|overdue|bad|defaulter/.test(lower)) return 'risk';
   if (/নিয়মিত|regular|ভালো|good|prompt|on-time/.test(lower)) return 'good';
   if (/ধীর|slow|watch|delayed|late/.test(lower)) return 'watch';
@@ -189,6 +215,24 @@ export function loadIncentiveData(): IncentiveRow[] {
   try {
     const raw = localStorage.getItem(INCENTIVE_STORAGE_KEY);
     return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function loadDisplaySlabData(): DisplaySlabRow[] {
+  try {
+    const raw = localStorage.getItem(DISPLAY_SLAB_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((r) => r && typeof r === 'object' && 'date' in r)
+      .map((r, i) => ({
+        id: typeof r.id === 'string' && r.id ? r.id : `slab_${i}_${String(r.date || '')}`,
+        date: String(r.date || ''),
+        adjustment: Number(r.adjustment) || 0,
+      }));
   } catch {
     return [];
   }
@@ -369,6 +413,7 @@ export function calcRow(
   stockStartedBefore = openingStock !== 0
 ): CalculatedFields {
   const C = +(row.C || 0);
+  const Q = +(row.Q || 0);
   const F = +(row.F || 0);
   const H = +(row.H || 0);
   const J = +(row.J || 0);
@@ -379,26 +424,26 @@ export function calcRow(
   const productReceived = +(row.productReceived || 0);
 
   const N = Math.round(C * 0.044);
-  const B = prevCalc ? prevCalc.K : 0;
-  const D = B + C;
+  const prevK = prevCalc ? prevCalc.K : 0;
+  const D = prevK + C;
   const E = C - J;
   const G = E + F;
   const I = G - H;
-  const K = (prevCalc ? prevCalc.K : 0) - F + J;
+  const K = prevK - F + J;
   const prevO = prevCalc ? prevCalc.O : openingCash;
   const O = prevO + I - L - M - R + extraInvestorFund;
 
   let currentProductStock = 0;
   if (stockStartedBefore) {
     const prevStock = prevCalc ? prevCalc.currentProductStock : openingStock;
-    currentProductStock = prevStock - C + productReceived;
+    currentProductStock = prevStock - C + productReceived + Q;
   } else if (legacyProductStock > 0) {
-    currentProductStock = legacyProductStock - C + productReceived;
-  } else if (productReceived > 0) {
-    currentProductStock = productReceived - C;
+    currentProductStock = legacyProductStock - C + productReceived + Q;
+  } else if (productReceived > 0 || Q !== 0) {
+    currentProductStock = productReceived - C + Q;
   }
 
-  return { B, D, E, G, I, K, N, O, currentProductStock };
+  return { D, E, G, I, K, N, O, currentProductStock };
 }
 
 export function recalcAll(
@@ -425,7 +470,10 @@ export function recalcAll(
       });
     }
     const calc = calcRow(row, prevCalc, openingCash, extraFund, openingStock, stockStarted);
-    if (!stockStarted && (+(row.productStock || 0) > 0 || +(row.productReceived || 0) > 0)) {
+    if (
+      !stockStarted &&
+      (+(row.productStock || 0) > 0 || +(row.productReceived || 0) > 0 || +(row.Q || 0) !== 0)
+    ) {
       stockStarted = true;
     }
     prevCalc = calc;
@@ -580,12 +628,147 @@ export function getProprietorSummary(p: Proprietor): ProprietorSummary {
   };
 }
 
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+interface FifoDueStats {
+  settledAvgDays: number | null;
+  maxOpenDays: number | null;
+}
+
+function computeProprietorFifoDueStats(
+  dueHistory: DueTransaction[] | undefined,
+  today = new Date()
+): FifoDueStats {
+  const history = Array.isArray(dueHistory) ? dueHistory : [];
+  if (history.length === 0) return { settledAvgDays: null, maxOpenDays: null };
+
+  const dueQueue: Array<{ remaining: number; dateMs: number | null; seq: number }> = [];
+  const colQueue: Array<{ remaining: number; dateMs: number | null; seq: number }> = [];
+
+  history.forEach((h, idx) => {
+    const dueAmt = +(h.dueAmount || 0);
+    const colAmt = +(h.dueCollection || 0);
+    if (dueAmt > 0) {
+      const d = parseDisplayDate(h.dueDate);
+      dueQueue.push({ remaining: dueAmt, dateMs: d ? d.getTime() : null, seq: idx });
+    }
+    if (colAmt > 0) {
+      const cd = parseDisplayDate(h.dueCollectionDate);
+      colQueue.push({ remaining: colAmt, dateMs: cd ? cd.getTime() : null, seq: idx });
+    }
+  });
+
+  if (dueQueue.length === 0) return { settledAvgDays: null, maxOpenDays: null };
+
+  const sortByDate = (a: { dateMs: number | null; seq: number }, b: { dateMs: number | null; seq: number }) => {
+    if (a.dateMs !== null && b.dateMs !== null && a.dateMs !== b.dateMs) {
+      return a.dateMs - b.dateMs;
+    }
+    if (a.dateMs !== null && b.dateMs === null) return -1;
+    if (a.dateMs === null && b.dateMs !== null) return 1;
+    return a.seq - b.seq;
+  };
+
+  dueQueue.sort(sortByDate);
+  colQueue.sort(sortByDate);
+
+  let di = 0;
+  let ci = 0;
+  let weightedDaysSum = 0;
+  let settledWeightSum = 0;
+
+  while (di < dueQueue.length && ci < colQueue.length) {
+    const dItem = dueQueue[di];
+    const cItem = colQueue[ci];
+    const matched = Math.min(dItem.remaining, cItem.remaining);
+    if (matched > 0 && dItem.dateMs !== null && cItem.dateMs !== null) {
+      const daysToPay = Math.max(0, Math.round((cItem.dateMs - dItem.dateMs) / DAY_MS));
+      weightedDaysSum += matched * daysToPay;
+      settledWeightSum += matched;
+    }
+    dItem.remaining -= matched;
+    cItem.remaining -= matched;
+    if (dItem.remaining <= 1e-6) di += 1;
+    if (cItem.remaining <= 1e-6) ci += 1;
+  }
+
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  let maxOpenDays: number | null = null;
+  for (let i = di; i < dueQueue.length; i++) {
+    const dItem = dueQueue[i];
+    if (dItem.remaining > 1e-6 && dItem.dateMs !== null) {
+      const openDays = Math.max(0, Math.floor((todayStart - dItem.dateMs) / DAY_MS));
+      if (maxOpenDays === null || openDays > maxOpenDays) {
+        maxOpenDays = openDays;
+      }
+    }
+  }
+
+  const settledAvgDays =
+    settledWeightSum > 0 ? Math.round(weightedDaysSum / settledWeightSum) : null;
+
+  return { settledAvgDays, maxOpenDays };
+}
+
+export function classifyProprietorDays(days: number): { label: string; tone: ProprietorTagTone } {
+  if (days <= 5) return { label: 'নিয়মিত পরিশোধকারী', tone: 'good' };
+  if (days <= 20) return { label: 'ধীর পরিশোধ', tone: 'watch' };
+  if (days <= 30) return { label: 'ঝুঁকিপূর্ণ', tone: 'risk' };
+  return { label: 'উচ্চ ঝুঁকিপূর্ণ', tone: 'high-risk' };
+}
+
+export function getProprietorAutoCategory(
+  p: Pick<Proprietor, 'dueHistory'>,
+  today = new Date()
+): ProprietorAutoCategory | null {
+  const { settledAvgDays, maxOpenDays } = computeProprietorFifoDueStats(p.dueHistory, today);
+  if (maxOpenDays === null && settledAvgDays === null) return null;
+
+  let effectiveDays: number;
+  let basis: 'open' | 'settled';
+  if (maxOpenDays !== null && settledAvgDays !== null) {
+    if (maxOpenDays >= settledAvgDays) {
+      effectiveDays = maxOpenDays;
+      basis = 'open';
+    } else {
+      effectiveDays = settledAvgDays;
+      basis = 'settled';
+    }
+  } else if (maxOpenDays !== null) {
+    effectiveDays = maxOpenDays;
+    basis = 'open';
+  } else {
+    effectiveDays = settledAvgDays!;
+    basis = 'settled';
+  }
+
+  const { label, tone } = classifyProprietorDays(effectiveDays);
+  return { label, tone, days: effectiveDays, basis };
+}
+
+export function getProprietorEffectiveTags(
+  p: Proprietor,
+  today = new Date()
+): {
+  autoCategory: ProprietorAutoCategory | null;
+  customTags: string[];
+  allTags: string[];
+} {
+  const autoCategory = getProprietorAutoCategory(p, today);
+  const customTags = normalizeProprietorCustomTags(p.tags);
+  const allTags = autoCategory ? [autoCategory.label, ...customTags] : customTags;
+  return { autoCategory, customTags, allTags };
+}
+
 export function getProprietorOverdueDays(p: Proprietor, today = new Date()): number | null {
   const s = getProprietorSummary(p);
   if (s.netDue <= 0) return null;
+  const { maxOpenDays } = computeProprietorFifoDueStats(p.dueHistory, today);
+  if (maxOpenDays !== null) return maxOpenDays;
   const lastD = parseDisplayDate(s.lastDueDate);
   if (!lastD) return null;
-  return Math.floor((today.getTime() - lastD.getTime()) / (1000 * 60 * 60 * 24));
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  return Math.max(0, Math.floor((todayStart - lastD.getTime()) / DAY_MS));
 }
 
 export function isProprietorOverdue30Plus(p: Proprietor, today = new Date()): boolean {
@@ -949,7 +1132,8 @@ export function computeMonthlyReportData(
   monthFrom: Date,
   monthTo: Date,
   investorFunds: InvestorFundEntry[] = [],
-  openingStock = 0
+  openingStock = 0,
+  displaySlabRows: DisplaySlabRow[] = []
 ): MonthlyReportData {
   const inRange = (d: Date | null) => d !== null && d >= monthFrom && d <= monthTo;
   const beforeRange = (d: Date | null) => d !== null && d < monthFrom;
@@ -1023,14 +1207,33 @@ export function computeMonthlyReportData(
   const incomeTotal = commissionTotal + incentiveTotal;
   const profitLoss = incomeTotal - expenseTotal;
 
-  const squareOpening = priorRows.reduce(
-    (s, r) => s + (+(r.Q || 0)) - (+(r.L || 0)),
-    0
-  );
-  const squareReceivedRaw = ledgerFiltered.reduce((s, r) => s + (+(r.Q || 0)), 0);
-  const squareReceived = squareReceivedRaw - incentiveTotal - expenseTotal;
+  const displaySlabFiltered = displaySlabRows.filter((r) => inRange(parseDisplayDate(r.date)));
+  const displaySlabTotal = displaySlabFiltered.reduce((s, r) => s + (+(r.adjustment || 0)), 0);
+
+  const priorCommission = priorRows.reduce((s, r) => s + (+(r.N || 0)), 0);
+  const priorIncentive = incentiveRows
+    .filter((r) => beforeRange(parseDisplayDate(r.date)))
+    .reduce(
+      (s, r) => s + (+(r.inMarket || 0)) + (+(r.collection || 0)) + (+(r.bonus || 0)),
+      0
+    );
+  const priorDisplaySlab = displaySlabRows
+    .filter((r) => beforeRange(parseDisplayDate(r.date)))
+    .reduce((s, r) => s + (+(r.adjustment || 0)), 0);
+  const squareOpening =
+    priorRows.reduce((s, r) => s + (+(r.productReceived || 0)) - (+(r.L || 0)), 0) -
+    priorCommission -
+    priorIncentive -
+    priorDisplaySlab;
+  const squareReceived = ledgerFiltered.reduce((s, r) => s + (+(r.productReceived || 0)), 0);
   const squareSent = ledgerFiltered.reduce((s, r) => s + (+(r.L || 0)), 0);
-  const squareClosing = squareOpening + squareReceived - squareSent;
+  const squareClosing =
+    squareOpening +
+    squareReceived -
+    squareSent -
+    commissionTotal -
+    incentiveTotal -
+    displaySlabTotal;
 
   const assetCumulative = computed
     .filter((r) => {
@@ -1046,7 +1249,7 @@ export function computeMonthlyReportData(
   const hasStockTracked =
     openingStock !== 0 ||
     rowsUpToMonth.some(
-      (r) => (+(r.productStock || 0)) > 0 || (+(r.productReceived || 0)) > 0
+      (r) => (+(r.productStock || 0)) > 0 || (+(r.productReceived || 0)) > 0 || (+(r.Q || 0)) !== 0
     );
   const productStockClosing = hasStockTracked
     ? rowsUpToMonth.length > 0
@@ -1087,7 +1290,8 @@ export function computeMonthlyReportData(
 export function computeBusinessInsights(
   computed: ComputedLedgerRow[],
   proprietors: Proprietor[],
-  incentiveRows: IncentiveRow[]
+  incentiveRows: IncentiveRow[],
+  displaySlabRows: DisplaySlabRow[] = []
 ): InsightItem[] {
   if (computed.length === 0) return [];
   const today = new Date();
@@ -1201,7 +1405,25 @@ export function computeBusinessInsights(
         const d = parseDisplayDate(r.date);
         return d && d <= cutoff;
       })
-      .reduce((s, r) => s + (+(r.Q || 0)) - (+(r.L || 0)), 0);
+      .reduce(
+        (s, r) => s + (+(r.productReceived || 0)) - (+(r.L || 0)) - (+(r.N || 0)),
+        0
+      ) -
+    incentiveRows
+      .filter((r) => {
+        const d = parseDisplayDate(r.date);
+        return d && d <= cutoff;
+      })
+      .reduce(
+        (s, r) => s + (+(r.inMarket || 0)) + (+(r.collection || 0)) + (+(r.bonus || 0)),
+        0
+      ) -
+    displaySlabRows
+      .filter((r) => {
+        const d = parseDisplayDate(r.date);
+        return d && d <= cutoff;
+      })
+      .reduce((s, r) => s + (+(r.adjustment || 0)), 0);
 
   const squareCur = squarePayableAsOf(curTo);
   const squarePrev = squarePayableAsOf(prevTo);

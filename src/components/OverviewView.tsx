@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
   AppMode,
-  CashCheckEntry,
   ComputedLedgerRow,
   InvestorFundEntry,
   MonthlyTarget,
@@ -27,7 +26,6 @@ import {
   shouldUseMonthlyView,
   sumMetricsForRange,
 } from '../utils/ledger';
-import { ReconciliationPanel } from './ReconciliationPanel';
 
 interface OverviewViewProps {
   appMode: AppMode;
@@ -36,12 +34,9 @@ interface OverviewViewProps {
   proprietors: Proprietor[];
   openingCash: number;
   investorFunds: InvestorFundEntry[];
-  cashChecks: CashCheckEntry[];
   lastFullBackup: string | null;
   monthlyTargets: Record<string, MonthlyTarget>;
   onSaveMonthlyTarget: (monthKey: string, target: MonthlyTarget) => void;
-  onSaveCashCheck: (entry: Omit<CashCheckEntry, 'id' | 'checkedAt'>) => void;
-  onDeleteCashCheck: (id: string) => void;
   onExportBackup: () => void;
   onExportFullBackup: () => void;
   onOpenProprietorDetail?: (index: number) => void;
@@ -55,12 +50,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   proprietors,
   openingCash,
   investorFunds,
-  cashChecks,
   lastFullBackup,
   monthlyTargets,
   onSaveMonthlyTarget,
-  onSaveCashCheck,
-  onDeleteCashCheck,
   onExportBackup,
   onExportFullBackup,
   onOpenProprietorDetail,
@@ -385,20 +377,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Daily Cash & Due Reconciliation */}
-      <ReconciliationPanel
-        appMode={appMode}
-        computed={computed}
-        proprietors={proprietors}
-        openingCash={openingCash}
-        investorFunds={investorFunds}
-        cashChecks={cashChecks}
-        onSaveCashCheck={onSaveCashCheck}
-        onDeleteCashCheck={onDeleteCashCheck}
-        onToast={onToast}
-        defaultOpen={false}
-      />
 
       {/* Period Comparison */}
       <div className="comparison-card">

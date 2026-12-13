@@ -81,7 +81,7 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
     for (let i = 0; i < idxLimit; i += 1) {
       const r = rows[i];
       if (!r) continue;
-      if (+(r.productStock || 0) > 0 || +(r.productReceived || 0) > 0) return true;
+      if (+(r.productStock || 0) > 0 || +(r.productReceived || 0) > 0 || +(r.Q || 0) !== 0) return true;
     }
     return false;
   };
@@ -283,7 +283,7 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
               [
                 ['C', 'Product delivered'],
                 ['productReceived', 'Product Received'],
-                ['Q', 'Product received from Square'],
+                ['Q', 'Product Adjustment'],
                 ['F', 'Due collection'],
                 ['H', 'Delivery cost'],
                 ['J', "Today's due"],
@@ -298,7 +298,7 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
                   <span className="currency-prefix">৳</span>
                   <input
                     type="number"
-                    min="0"
+                    min={key === 'Q' ? undefined : '0'}
                     className="num"
                     placeholder="0"
                     value={form[key]}
@@ -328,10 +328,6 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
               Calculated automatically
             </div>
             <div className="preview-grid">
-              <div>
-                <div className="preview-item-label">Due, yesterday</div>
-                <div className="preview-item-val">{fmtMoney(preview.B)}</div>
-              </div>
               <div>
                 <div className="preview-item-label">Collection target</div>
                 <div className="preview-item-val">{fmtMoney(preview.D)}</div>
@@ -435,11 +431,10 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
             <thead>
               <tr>
                 <th className="left">Date</th>
-                <th className="calc-col">Opening Due</th>
                 <th>Product Delivered</th>
                 <th>Product Received</th>
                 <th className="calc-col">Total/Current Product Stock</th>
-                <th>Received from Square</th>
+                <th>Product Adjustment</th>
                 <th className="calc-col">Collection Target</th>
                 <th className="calc-col">Delivered Collection</th>
                 <th>Due Recovered</th>
@@ -473,7 +468,6 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
                 return (
                   <tr key={`${r.date}-${realIdx}`}>
                     <td className="left cell-date">{r.date}</td>
-                    <td className="calc-cell">{fmtMoney(r.B)}</td>
                     <td className="cell-num">{fmtMoney(r.C)}</td>
                     <td className="cell-num">{fmtMoney(r.productReceived || 0)}</td>
                     <td className={`calc-cell ${numClass(r.currentProductStock)}`}>

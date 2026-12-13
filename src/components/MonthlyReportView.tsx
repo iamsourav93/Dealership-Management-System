@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ComputedLedgerRow,
+  DisplaySlabRow,
   FinancialStatementStore,
   IncentiveRow,
   InvestorFundEntry,
@@ -30,6 +31,7 @@ interface MonthlyReportViewProps {
   computed: ComputedLedgerRow[];
   proprietors: Proprietor[];
   incentiveRows: IncentiveRow[];
+  displaySlabRows: DisplaySlabRow[];
   openingCash: number;
   openingStock: number;
   investorFunds: InvestorFundEntry[];
@@ -56,6 +58,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   computed,
   proprietors,
   incentiveRows,
+  displaySlabRows,
   openingCash,
   openingStock,
   investorFunds,
@@ -71,9 +74,13 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
       const d = parseDisplayDate(r.date);
       if (d) keys.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
     });
+    displaySlabRows.forEach((r) => {
+      const d = parseDisplayDate(r.date);
+      if (d) keys.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    });
     keys.add(getCurrentMonthKey());
     return Array.from(keys).sort().reverse();
-  }, [computed]);
+  }, [computed, displaySlabRows]);
 
   const [selectedMonth, setSelectedMonth] = useState(() => availableMonths[0]);
   const activeMonth = availableMonths.includes(selectedMonth) ? selectedMonth : availableMonths[0];
@@ -95,7 +102,8 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     monthFrom,
     monthTo,
     investorFunds,
-    openingStock
+    openingStock,
+    displaySlabRows
   );
 
   const savedMonth = statementStore.byMonth[activeMonth] || {};
@@ -142,7 +150,14 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   const cashAtBank = +monthInputs.cashAtBank || 0;
   const cashInHand = d.cashClosing;
   const productStock = d.productStockClosing;
-  const accountsReceivable = d.dueClosing + d.propClosing;
+  const hasProprietorTxUpToMonth = proprietors.some((p) =>
+    (p.dueHistory || []).some((h) => {
+      const dueDt = h.dueDate ? parseDisplayDate(h.dueDate) : null;
+      const colDt = h.dueCollectionDate ? parseDisplayDate(h.dueCollectionDate) : null;
+      return (!dueDt && !colDt) || (dueDt && dueDt <= monthTo) || (colDt && colDt <= monthTo);
+    })
+  );
+  const accountsReceivable = hasProprietorTxUpToMonth ? d.propClosing : d.dueClosing;
   const totalCurrentAssets = cashAtBank + cashInHand + productStock + accountsReceivable;
 
   const deliveryVan = d.assetCumulative + (+monthInputs.deliveryVanExtra || 0);

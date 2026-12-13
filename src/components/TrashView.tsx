@@ -14,6 +14,7 @@ const TYPE_LABELS: Record<TrashItemType, string> = {
   ledger: 'Daily Entry',
   proprietor: 'Due Proprietor',
   incentive: 'Monthly Incentive',
+  display_slab: 'Display/Slab Adjustment',
   investor_fund: 'Investor Fund',
 };
 
@@ -78,6 +79,7 @@ export const TrashView: React.FC<TrashViewProps> = ({
                 ['ledger', 'Daily Entry'],
                 ['proprietor', 'Due Proprietors'],
                 ['incentive', 'Monthly Incentive'],
+                ['display_slab', 'Display/Slab'],
                 ['investor_fund', 'Investor Fund'],
               ] as const
             ).map(([key, label]) => (

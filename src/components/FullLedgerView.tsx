@@ -132,11 +132,10 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
             <thead>
               <tr>
                 <th className="left">Date</th>
-                <th className="calc-col">Opening Due</th>
                 <th>Product Delivered</th>
                 <th>Product Received</th>
                 <th className="calc-col">Total/Current Product Stock</th>
-                <th>Received from Square</th>
+                <th>Product Adjustment</th>
                 <th className="calc-col">Collection Target</th>
                 <th className="calc-col">Delivered Collection</th>
                 <th>Due Recovered</th>
@@ -165,7 +164,7 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
               {filtered.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={20}
+                    colSpan={19}
                     style={{
                       textAlign: 'center',
                       padding: 28,
@@ -180,7 +179,6 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
                 filtered.map((r, idx) => (
                   <tr key={`${r.date}-${idx}`}>
                     <td className="left cell-date">{r.date}</td>
-                    <td className="calc-cell">{fmtMoney(r.B)}</td>
                     <td className="cell-num">{fmtMoney(r.C)}</td>
                     <td className="cell-num">{fmtMoney(r.productReceived || 0)}</td>
                     <td className={`calc-cell ${numClass(r.currentProductStock)}`}>
@@ -210,9 +208,6 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
                 <tr style={{ background: 'var(--ink)' }}>
                   <td className="left" style={{ color: 'white', fontWeight: 700 }}>
                     Total
-                  </td>
-                  <td className="cell-num" style={{ color: 'rgba(255,255,255,.5)' }}>
-                    —
                   </td>
                   <td className="cell-num" style={{ color: 'white' }}>
                     {fmtMoney(totals.C)}

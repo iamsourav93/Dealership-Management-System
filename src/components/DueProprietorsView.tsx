@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppMode, ComputedLedgerRow, DueTransaction, Proprietor } from '../types/ledger';
 import {
+  AUTO_PROPRIETOR_CATEGORIES,
   buildProprietorCallUrl,
   buildProprietorReminderMessage,
   buildProprietorWhatsAppUrl,
@@ -8,12 +9,15 @@ import {
   copyTextToClipboard,
   dateToPickerFormat,
   fmtMoney,
+  getProprietorAutoCategory,
+  getProprietorEffectiveTags,
   getProprietorOverdueDays,
   getProprietorSummary,
   getProprietorTagTone,
+  isAutoProprietorCategoryTag,
   isProprietorOverdue30Plus,
   isValidBDMobile,
-  normalizeProprietorTags,
+  normalizeProprietorCustomTags,
   numClass,
   parseDisplayDate,
   pickerToDisplay,
@@ -135,7 +139,7 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
   const handleEdit = (idx: number) => {
     const p = proprietors[idx];
     const clonedHist = Array.isArray(p.dueHistory) ? p.dueHistory.map((h) => ({ ...h })) : [];
-    const propTags = normalizeProprietorTags(p.tags);
+    const propTags = normalizeProprietorCustomTags(p.tags);
     setEditIndex(idx);
     setName(p.name || '');
     setShop(p.shop || '');
@@ -172,6 +176,11 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
   const handleAddCustomTag = () => {
     const trimmed = customTagInput.trim();
     if (!trimmed) return;
+    if (isAutoProprietorCategoryTag(trimmed)) {
+      onToast('এই ক্যাটাগরিটি বকেয়া পরিশোধের দিনের ভিত্তিতে স্বয়ংক্রিয়ভাবে নির্ধারিত হয়।', 'error');
+      setCustomTagInput('');
+      return;
+    }
     if (tags.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
       setCustomTagInput('');
       return;
@@ -240,7 +249,7 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
       return;
     }
     const cleanedMobile = mobileRaw.replace(/[\s\-()]/g, '');
-    const cleanedTags = normalizeProprietorTags(tags);
+    const cleanedTags = normalizeProprietorCustomTags(tags);
     onSaveProprietor(
       {
         name: trimmedName,
@@ -272,29 +281,29 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
   const totalNetDueAll = allSummaries.reduce((s, x) => s + x.netDue, 0);
   const proprietorsWithDueCount = allSummaries.filter((x) => x.netDue > 0).length;
 
-  // Build available tag filter options (presets + any custom tags used in existing proprietors)
+  // Build available tag filter options (automated categories + optional custom tags)
+  const today = new Date();
   const tagCounts = new Map<string, number>();
   let untaggedCount = 0;
   proprietors.forEach((p) => {
-    const pTags = normalizeProprietorTags(p.tags);
-    if (pTags.length === 0) {
+    const { allTags } = getProprietorEffectiveTags(p, today);
+    if (allTags.length === 0) {
       untaggedCount += 1;
     } else {
-      pTags.forEach((t) => {
+      allTags.forEach((t) => {
         tagCounts.set(t, (tagCounts.get(t) || 0) + 1);
       });
     }
   });
 
   const filterTags: string[] = [
-    ...PROPRIETOR_TAG_PRESETS.map((p) => p.label),
+    ...AUTO_PROPRIETOR_CATEGORIES.map((c) => c.label),
     ...Array.from(tagCounts.keys()).filter(
-      (t) => !PROPRIETOR_TAG_PRESETS.some((p) => p.label.toLowerCase() === t.toLowerCase())
+      (t) => !AUTO_PROPRIETOR_CATEGORIES.some((c) => c.label.toLowerCase() === t.toLowerCase())
     ),
   ];
 
   // Filter & A-Z sort
-  const today = new Date();
   const dueRecon = computeDueReconciliation(computed, proprietors);
   const overdueProprietors = proprietors.filter((p) => isProprietorOverdue30Plus(p, today));
   const overdueCount = overdueProprietors.length;
@@ -302,7 +311,7 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
   const q = searchQuery.toLowerCase();
   const filtered = proprietors
     .filter((p) => {
-      const pTags = normalizeProprietorTags(p.tags);
+      const { allTags: pTags } = getProprietorEffectiveTags(p, today);
       if (selectedTagFilter === 'overdue30') {
         if (!isProprietorOverdue30Plus(p, today)) return false;
       } else if (selectedTagFilter === 'untagged') {
@@ -376,7 +385,8 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
   const totalCollectionSum = shownSummaries.reduce((s, x) => s + x.totalCollection, 0);
   const totalNetSum = shownSummaries.reduce((s, x) => s + x.netDue, 0);
 
-  // Form transaction summary
+  // Form transaction summary & live auto category
+  const formAutoCategory = getProprietorAutoCategory({ dueHistory }, today);
   const formTotalDue = dueHistory.reduce((s, h) => s + (+(h.dueAmount || 0)), 0);
   const formTotalCol = dueHistory.reduce((s, h) => s + (+(h.dueCollection || 0)), 0);
   let formLastDueDate = '';
@@ -507,8 +517,34 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
               <div className="date-hint">Format: 01XXXXXXXXX (11 digits)</div>
             </div>
             <div className="field" style={{ gridColumn: '1 / -1' }}>
-              <label className="field-label">Tag / Category (ক্যাটাগরি / লেবেল)</label>
+              <label className="field-label">Tag / Category (ক্যাটাগরি / লেবেল — স্বয়ংক্রিয়)</label>
               <div className="prop-tag-picker">
+                <div className="prop-auto-cat-box">
+                  <div className="prop-auto-cat-top">
+                    <span className="prop-auto-cat-title">স্বয়ংক্রিয় ক্যাটাগরি:</span>
+                    {formAutoCategory ? (
+                      <>
+                        <span className={`prop-tag-badge tone-${formAutoCategory.tone}`}>
+                          <span className="prop-tag-dot" />
+                          {formAutoCategory.label}
+                        </span>
+                        <span className="prop-auto-cat-days">
+                          ({formAutoCategory.days} দিন —{' '}
+                          {formAutoCategory.basis === 'open' ? 'বকেয়া বয়স' : 'গড় পরিশোধ সময়'})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="prop-tag-empty">
+                        লেনদেন যোগ করলে দিন অনুযায়ী স্বয়ংক্রিয়ভাবে নির্ধারিত হবে
+                      </span>
+                    )}
+                  </div>
+                  <div className="prop-auto-cat-hint">
+                    ০–৫ দিন: নিয়মিত পরিশোধকারী · ৬–২০ দিন: ধীর পরিশোধ · ২১–৩০ দিন: ঝুঁকিপূর্ণ · ৩০+ দিন: উচ্চ ঝুঁকিপূর্ণ
+                  </div>
+                </div>
+
+                <div className="prop-tag-sub-label">ঐচ্ছিক অতিরিক্ত ট্যাগ (Optional Custom Tags):</div>
                 <div className="prop-tag-presets">
                   {PROPRIETOR_TAG_PRESETS.map((preset) => {
                     const active = tags.some(
@@ -956,7 +992,7 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
                 pageData.map((p) => {
                   const realIdx = proprietors.indexOf(p);
                   const s = getProprietorSummary(p);
-                  const pTags = normalizeProprietorTags(p.tags);
+                  const { autoCategory, allTags: pTags } = getProprietorEffectiveTags(p, today);
                   const overdueDays = getProprietorOverdueDays(p, today);
                   const isOverdue30 = overdueDays !== null && overdueDays >= 30;
                   const isCopied = copiedIndex === realIdx;
@@ -982,23 +1018,31 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
                           <span className="prop-tag-empty">—</span>
                         ) : (
                           <div className="prop-tag-list">
-                            {pTags.map((tag) => (
-                              <button
-                                key={tag}
-                                type="button"
-                                className={`prop-tag-badge tone-${getProprietorTagTone(tag)}`}
-                                title={`Filter by "${tag}"`}
-                                onClick={() => {
-                                  setSelectedTagFilter((prev) =>
-                                    prev.toLowerCase() === tag.toLowerCase() ? 'all' : tag
-                                  );
-                                  setCurrentPage(1);
-                                }}
-                              >
-                                <span className="prop-tag-dot" />
-                                {tag}
-                              </button>
-                            ))}
+                            {pTags.map((tag) => {
+                              const isAuto = autoCategory && tag === autoCategory.label;
+                              const titleText = isAuto
+                                ? `স্বয়ংক্রিয় ক্যাটাগরি (${autoCategory.days} দিন — ${
+                                    autoCategory.basis === 'open' ? 'বকেয়া বয়স' : 'গড় পরিশোধ'
+                                  }) · ফিল্টার করতে ক্লিক করুন`
+                                : `Filter by "${tag}"`;
+                              return (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  className={`prop-tag-badge tone-${getProprietorTagTone(tag)}`}
+                                  title={titleText}
+                                  onClick={() => {
+                                    setSelectedTagFilter((prev) =>
+                                      prev.toLowerCase() === tag.toLowerCase() ? 'all' : tag
+                                    );
+                                    setCurrentPage(1);
+                                  }}
+                                >
+                                  <span className="prop-tag-dot" />
+                                  {tag}
+                                </button>
+                              );
+                            })}
                           </div>
                         )}
                       </td>
