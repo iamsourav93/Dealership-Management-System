@@ -41,6 +41,7 @@ interface OverviewViewProps {
   onExportFullBackup: () => void;
   onOpenProprietorDetail?: (index: number) => void;
   onToast: (msg: string, type?: '' | 'success' | 'error') => void;
+  fridayBackupLocked?: boolean;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -57,6 +58,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onExportFullBackup,
   onOpenProprietorDetail,
   onToast,
+  fridayBackupLocked = false,
 }) => {
   const [preset, setPreset] = useState<PresetMode>('all');
   const [fromPicker, setFromPicker] = useState('');
@@ -166,6 +168,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     }
   }
 
+  if (fridayBackupLocked) {
+    backupState = 'danger';
+    backupSub =
+      'প্রতি শুক্রবার প্রথমবার সফটওয়্যার খোলার পর আগে এখানে ক্লিক করে Full Backup নিতে হবে — তারপর সফটওয়্যার ব্যবহারের জন্য প্রস্তুত হবে।';
+  }
+
   // Period Comparison
   const compRange = getPeriodRange(comparisonMode);
   const curComp = sumMetricsForRange(computed, compRange.curFrom, compRange.curTo);
@@ -246,7 +254,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       </div>
 
       {/* Backup Reminder */}
-      <div className={`backup-reminder state-${backupState}`}>
+      <div className={`backup-reminder state-${backupState}${fridayBackupLocked ? ' friday-locked' : ''}`}>
         <div className="backup-reminder-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -255,7 +263,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </svg>
         </div>
         <div className="backup-reminder-text">
-          <div className="backup-reminder-title">{backupTitle}</div>
+          <div className="backup-reminder-title">
+            <span>{backupTitle}</span>
+            {fridayBackupLocked && (
+              <span className="friday-lock-badge">শুক্রবার বাধ্যতামূলক · Friday Lock</span>
+            )}
+          </div>
           <div className="backup-reminder-sub">{backupSub}</div>
         </div>
         <button
@@ -267,12 +280,39 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <polyline points="7 10 12 15 17 10" />
             <line x1="12" y1="15" x2="12" y2="3" />
           </svg>
-          {appMode === 'viewer' ? 'Export Data' : 'Backup Now'}
+          {fridayBackupLocked
+            ? 'Full Backup নিন (Unlock)'
+            : appMode === 'viewer'
+              ? 'Export Data'
+              : 'Backup Now'}
         </button>
       </div>
 
-      {/* Date Filter Bar */}
-      <div className="date-filter-bar">
+      <div className={`overview-workspace${fridayBackupLocked ? ' is-locked' : ''}`}>
+        {fridayBackupLocked && (
+          <div className="friday-lock-overlay">
+            <div className="friday-lock-card">
+              <div className="friday-lock-card-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+              </div>
+              <div className="friday-lock-card-title">শুক্রবারের বাধ্যতামূলক Full Backup</div>
+              <div className="friday-lock-card-sub">
+                আজ শুক্রবার — প্রতি শুক্রবার প্রথমবার সফটওয়্যার খোলার পর আগে উপরের{' '}
+                <strong>&ldquo;Full Backup নিন (Unlock)&rdquo;</strong> বাটনে ক্লিক করে সম্পূর্ণ ডাটার ব্যাকআপ নিতে হবে।
+                ব্যাকআপ নেওয়ার পর সফটওয়্যার ব্যবহারের জন্য প্রস্তুত হবে।
+              </div>
+              <div className="friday-lock-card-note">
+                ব্যাকআপ সম্পন্ন হওয়া মাত্রই সব মেনু ও হিসাব আনলক হয়ে যাবে।
+              </div>
+            </div>
+          </div>
+        )}
+        <div className="overview-workspace-inner" aria-hidden={fridayBackupLocked || undefined}>
+          {/* Date Filter Bar */}
+          <div className="date-filter-bar">
         <div className="preset-chip-group">
           <button
             className={`preset-chip ${preset === 'all' ? 'active' : ''}`}
@@ -884,6 +924,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
             </div>
           )}
+        </div>
+      </div>
         </div>
       </div>
     </div>

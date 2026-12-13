@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountsView } from './components/AccountsView';
 import { BusinessInsightsView } from './components/BusinessInsightsView';
 import { DailyEntryView } from './components/DailyEntryView';
@@ -43,6 +43,7 @@ import {
   fmtMoney,
   formatIncentiveMonth,
   getAppMode,
+  getLocalDateKey,
   getOverdueProprietorCount,
   getProprietorEffectiveTags,
   getProprietorSummary,
@@ -50,6 +51,7 @@ import {
   INCENTIVE_STORAGE_KEY,
   INSIGHTS_LASTGEN_KEY,
   INVESTOR_FUND_KEY,
+  isFridayMandatoryBackupPending,
   loadCashChecks,
   loadDisplaySlabData,
   loadFinancialStatementStore,
@@ -137,6 +139,23 @@ export default function App() {
   );
   const overdueCount = useMemo(() => getOverdueProprietorCount(proprietors), [proprietors]);
 
+  const [todayKey, setTodayKey] = useState(() => getLocalDateKey());
+
+  useEffect(() => {
+    const syncDate = () => {
+      const next = getLocalDateKey();
+      setTodayKey((prev) => (prev === next ? prev : next));
+    };
+    const timer = window.setInterval(syncDate, 60000);
+    window.addEventListener('focus', syncDate);
+    document.addEventListener('visibilitychange', syncDate);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncDate);
+      document.removeEventListener('visibilitychange', syncDate);
+    };
+  }, []);
+
   const todayDisplayLabel = useMemo(
     () =>
       new Date().toLocaleDateString('en-GB', {
@@ -145,7 +164,7 @@ export default function App() {
         month: 'long',
         year: 'numeric',
       }),
-    []
+    [todayKey]
   );
 
   const toggleDarkMode = () => {
@@ -686,11 +705,19 @@ export default function App() {
     const stamp = new Date().toISOString().slice(0, 10);
     downloadJsonFile(`ratna_ledger_full_backup_${stamp}.json`, payload);
 
+    const wasFridayLocked = isFridayMandatoryBackupPending(
+      lastFullBackup,
+      appMode,
+      true,
+      new Date()
+    );
     const iso = new Date().toISOString();
     localStorage.setItem(BACKUP_REMINDER_KEY, iso);
     setLastFullBackup(iso);
     toast(
-      `Full backup saved — ${rows.length} ledger entries, ${proprietors.length} proprietors, ${incentiveRows.length} incentive entries.`,
+      wasFridayLocked
+        ? 'শুক্রবারের Full Backup সম্পন্ন হয়েছে — সফটওয়্যার এখন ব্যবহারের জন্য প্রস্তুত!'
+        : `Full backup saved — ${rows.length} ledger entries, ${proprietors.length} proprietors, ${incentiveRows.length} incentive entries.`,
       'success'
     );
   };
@@ -1047,7 +1074,29 @@ export default function App() {
 
   const activeTrashItems = useMemo(() => purgeExpiredTrash(trashItems), [trashItems]);
 
+  const hasAnyBackupData =
+    rows.length > 0 ||
+    proprietors.length > 0 ||
+    incentiveRows.length > 0 ||
+    displaySlabRows.length > 0 ||
+    investorFunds.length > 0 ||
+    cashChecks.length > 0 ||
+    openingCash !== 0 ||
+    openingStock !== 0 ||
+    activeTrashItems.length > 0 ||
+    Object.keys(monthlyTargets).length > 0 ||
+    Object.keys(statementStore.byMonth).length > 0;
+
+  const fridayBackupLocked = useMemo(
+    () => isFridayMandatoryBackupPending(lastFullBackup, appMode, hasAnyBackupData, new Date()),
+    [lastFullBackup, appMode, hasAnyBackupData, todayKey]
+  );
+
   const handleOpenProprietorDetail = (idx: number) => {
+    if (fridayBackupLocked) {
+      toast('আগে Overview-এর Full Backup নিন — তারপর সফটওয়্যার ব্যবহার করা যাবে।', 'error');
+      return;
+    }
     if (idx < 0 || idx >= proprietors.length) return;
     setSelectedProprietorIndex(idx);
     setActiveView('proprietor-detail');
@@ -1056,8 +1105,9 @@ export default function App() {
   const selectedProprietor =
     selectedProprietorIndex !== null ? proprietors[selectedProprietorIndex] || null : null;
 
-  let currentView: ViewName =
-    appMode === 'viewer' && (activeView === 'insights' || activeView === 'trash')
+  let currentView: ViewName = fridayBackupLocked
+    ? 'dashboard'
+    : appMode === 'viewer' && (activeView === 'insights' || activeView === 'trash')
       ? 'dashboard'
       : activeView;
   if (currentView === 'proprietor-detail' && !selectedProprietor) {
@@ -1069,7 +1119,13 @@ export default function App() {
       <Sidebar
         appMode={appMode}
         activeView={currentView}
+        fridayBackupLocked={fridayBackupLocked}
         onSwitchView={(v) => {
+          if (fridayBackupLocked && v !== 'dashboard') {
+            toast('প্রতি শুক্রবার আগে Full Backup নিতে হবে — Overview-এর Full Backup বাটনে ক্লিক করুন।', 'error');
+            setActiveView('dashboard');
+            return;
+          }
           if (appMode === 'viewer' && (v === 'insights' || v === 'trash')) return;
           if (v === 'trash') {
             const fresh = purgeExpiredTrash(trashItems);
@@ -1107,6 +1163,7 @@ export default function App() {
             onExportFullBackup={handleExportFullBackup}
             onOpenProprietorDetail={handleOpenProprietorDetail}
             onToast={toast}
+            fridayBackupLocked={fridayBackupLocked}
           />
         )}
 

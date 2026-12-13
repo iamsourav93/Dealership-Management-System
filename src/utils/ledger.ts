@@ -576,6 +576,36 @@ export function getCurrentMonthKey(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+export function getLocalDateKey(d = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function isSameLocalDate(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+export function isFridayMandatoryBackupPending(
+  lastFullBackup: string | null,
+  appMode: AppMode,
+  hasAnyBackupData: boolean,
+  now = new Date()
+): boolean {
+  if (appMode !== 'owner') return false;
+  if (!hasAnyBackupData) return false;
+  if (now.getDay() !== 5) return false; // 5 = Friday
+  if (!lastFullBackup) return true;
+  const lastDate = new Date(lastFullBackup);
+  if (Number.isNaN(lastDate.getTime())) return true;
+  return !isSameLocalDate(lastDate, now);
+}
+
 export function formatIncentiveMonth(monthVal: string): string {
   if (!monthVal) return '';
   const [y, m] = monthVal.split('-');

@@ -140,6 +140,12 @@ body.dark-mode .rail-mark { box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
   content:''; position: absolute; left: -14px; top: 50%; transform: translateY(-50%);
   width: 3px; height: 18px; background: var(--teal); border-radius: 0 3px 3px 0;
 }
+.rail-item.locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.rail-item.locked:hover { background: transparent; color: rgba(255,255,255,0.62); }
+.rail-lock-icon { margin-left: auto; width: 13px !important; height: 13px !important; opacity: 0.7 !important; }
 
 .rail-footer { padding: 16px 22px 22px; border-top: 1px solid rgba(255,255,255,0.08); }
 .rail-footer-label { font-size: 9.5px; font-weight: 600; color: rgba(255,255,255,0.32); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
@@ -154,6 +160,9 @@ body.dark-mode .rail-mark { box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
 .rail-footer-btn svg { width: 14px; height: 14px; }
 .rail-footer-btn.primary { background: var(--teal); border-color: var(--teal); color: white; }
 .rail-footer-btn.primary:hover { background: var(--teal-deep); }
+.rail-footer-btn.locked { opacity: 0.42; cursor: not-allowed; }
+.rail-footer-btn.locked:hover { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.7); }
+.rail-footer-btn.primary.locked:hover { background: var(--teal); }
 #dark-mode-toggle .icon-moon { display: none; }
 body.dark-mode #dark-mode-toggle .icon-sun { display: none; }
 body.dark-mode #dark-mode-toggle .icon-moon { display: block; }
@@ -637,8 +646,68 @@ body.dark-mode .backup-reminder-icon { background: rgba(0,0,0,0.25); }
 .state-warn .backup-reminder-icon { color: var(--gold); }
 .state-danger .backup-reminder-icon { color: var(--rust); }
 .backup-reminder-text { flex: 1; min-width: 0; }
-.backup-reminder-title { font-size: 13px; font-weight: 700; color: var(--text); }
+.backup-reminder-title { font-size: 13px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .backup-reminder-sub { font-size: 11.5px; color: var(--text-mid); margin-top: 2px; }
+.backup-reminder.friday-locked {
+  background: var(--crimson-wash);
+  border-color: var(--crimson);
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.14), var(--shadow-card);
+  position: relative;
+  z-index: 40;
+}
+.backup-reminder.friday-locked .backup-reminder-icon {
+  color: var(--crimson);
+}
+.friday-lock-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 12px;
+  font-size: 10.5px; font-weight: 700;
+  background: var(--crimson); color: #FFFFFF;
+  letter-spacing: 0.2px;
+}
+.overview-workspace { position: relative; }
+.overview-workspace.is-locked .overview-workspace-inner {
+  pointer-events: none;
+  user-select: none;
+  filter: blur(3px);
+  opacity: 0.35;
+}
+.friday-lock-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 46px 20px 24px;
+}
+.friday-lock-card {
+  max-width: 500px;
+  width: 100%;
+  background: var(--paper-card);
+  border: 1.5px solid var(--crimson);
+  border-radius: 14px;
+  padding: 26px 24px;
+  text-align: center;
+  box-shadow: var(--shadow-pop);
+}
+.friday-lock-card-icon {
+  width: 48px; height: 48px; border-radius: 12px;
+  margin: 0 auto 14px;
+  background: var(--crimson-wash); color: var(--crimson);
+  display: flex; align-items: center; justify-content: center;
+}
+.friday-lock-card-icon svg { width: 24px; height: 24px; }
+.friday-lock-card-title {
+  font-family: 'Spectral', serif;
+  font-size: 20px; font-weight: 600; color: var(--text); margin-bottom: 8px;
+}
+.friday-lock-card-sub {
+  font-size: 12.5px; color: var(--text-mid); line-height: 1.6; margin-bottom: 16px;
+}
+.friday-lock-card-note {
+  font-size: 11px; color: var(--text-faint);
+}
 
 /* ══════════ TOP DUE HOLDERS ══════════ */
 .due-rank-list { display: flex; flex-direction: column; gap: 14px; }
