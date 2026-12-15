@@ -3,6 +3,7 @@ import {
   AppMode,
   CashCheckEntry,
   ComputedLedgerRow,
+  InvestorFundEntry,
   Proprietor,
 } from '../types/ledger';
 import {
@@ -18,7 +19,7 @@ interface ReconciliationPanelProps {
   computed: ComputedLedgerRow[];
   proprietors: Proprietor[];
   openingCash: number;
-  investorFunds: { amount: number; date: string; id: string; note?: string }[];
+  investorFunds: InvestorFundEntry[];
   cashChecks: CashCheckEntry[];
   onSaveCashCheck: (entry: Omit<CashCheckEntry, 'id' | 'checkedAt'>) => void;
   onDeleteCashCheck: (id: string) => void;

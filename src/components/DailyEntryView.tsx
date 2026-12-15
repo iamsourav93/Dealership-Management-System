@@ -5,6 +5,7 @@ import {
   dateToPickerFormat,
   fmtMoney,
   getApplicableFundsForPreview,
+  getPostLedgerFundAdjustments,
   numClass,
   pickerToDisplay,
 } from '../utils/ledger';
@@ -202,12 +203,29 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
     stockStartedBeforePreview
   );
 
+  const postLedger = getPostLedgerFundAdjustments(computed, investorFunds, openingCash);
+  const currentClosingCash = postLedger.closingCash;
+  const lastLedgerRow = computed.length > 0 ? computed[computed.length - 1] : null;
+
   const q = searchQuery.toLowerCase();
   const filtered = q
     ? computed.filter(
         (r) => r.date.toLowerCase().includes(q) || (r.P || '').toLowerCase().includes(q)
       )
     : computed;
+  const matchingTrailingFunds = q
+    ? postLedger.trailingFunds.filter((tf) => {
+        const label =
+          tf.fund.type === 'given'
+            ? 'fund provide to ratna traders'
+            : 'fund received by investor';
+        return (
+          tf.fund.date.toLowerCase().includes(q) ||
+          (tf.fund.note || '').toLowerCase().includes(q) ||
+          label.includes(q)
+        );
+      })
+    : postLedger.trailingFunds;
 
   const totalItems = filtered.length;
   const effectiveSize = pageSize === 'all' ? Math.max(1, totalItems) : pageSize;
@@ -215,6 +233,8 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
   const safePage = Math.min(Math.max(1, currentPage), totalPages);
   const startIdx = (safePage - 1) * effectiveSize;
   const pageData = pageSize === 'all' ? filtered : filtered.slice(startIdx, startIdx + effectiveSize);
+  const showTrailingFundsInTable =
+    matchingTrailingFunds.length > 0 && (pageSize === 'all' || safePage === totalPages);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
@@ -425,6 +445,34 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
         </div>
       </div>
 
+      <div className="ledger-cash-banner">
+        <div className="ledger-cash-item">
+          <span className="ledger-cash-label">Current Closing Cash</span>
+          <span className={`ledger-cash-val ${numClass(currentClosingCash)}`}>
+            {fmtMoney(currentClosingCash)}
+          </span>
+        </div>
+        {lastLedgerRow && (
+          <>
+            <div className="ledger-cash-item">
+              <span className="ledger-cash-label">Closing Due</span>
+              <span className="ledger-cash-val">{fmtMoney(lastLedgerRow.K)}</span>
+            </div>
+            <div className="ledger-cash-item">
+              <span className="ledger-cash-label">Current Product Stock</span>
+              <span className={`ledger-cash-val ${numClass(lastLedgerRow.currentProductStock)}`}>
+                {fmtMoney(lastLedgerRow.currentProductStock)}
+              </span>
+            </div>
+          </>
+        )}
+        {postLedger.trailingFunds.length > 0 && (
+          <div className="ledger-cash-note">
+            Accounts থেকে পোস্টকৃত {postLedger.trailingFunds.length}টি Investor Fund এন্ট্রিসহ আপডেটেড (Overview ও Accounts-এর সাথে সামঞ্জস্যপূর্ণ)।
+          </div>
+        )}
+      </div>
+
       <div className="table-card">
         <div className="table-scroll">
           <table className="history-table">
@@ -433,8 +481,8 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
                 <th className="left">Date</th>
                 <th>Product Delivered</th>
                 <th>Product Received</th>
-                <th className="calc-col">Total/Current Product Stock</th>
                 <th>Product Adjustment</th>
+                <th className="calc-col">Total/Current Product Stock</th>
                 <th className="calc-col">Collection Target</th>
                 <th className="calc-col">Delivered Collection</th>
                 <th>Due Recovered</th>
@@ -470,10 +518,10 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
                     <td className="left cell-date">{r.date}</td>
                     <td className="cell-num">{fmtMoney(r.C)}</td>
                     <td className="cell-num">{fmtMoney(r.productReceived || 0)}</td>
+                    <td className="cell-num">{fmtMoney(r.Q)}</td>
                     <td className={`calc-cell ${numClass(r.currentProductStock)}`}>
                       {fmtMoney(r.currentProductStock)}
                     </td>
-                    <td className="cell-num">{fmtMoney(r.Q)}</td>
                     <td className="calc-cell">{fmtMoney(r.D)}</td>
                     <td className="calc-cell">{fmtMoney(r.E)}</td>
                     <td className="cell-num">{fmtMoney(r.F)}</td>
@@ -519,6 +567,37 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
                   </tr>
                 );
               })}
+              {showTrailingFundsInTable &&
+                matchingTrailingFunds.map((tf) => {
+                  const isGiven = tf.fund.type === 'given';
+                  const title = isGiven
+                    ? 'Fund Provide to Ratna Traders'
+                    : 'Fund Received by Investor';
+                  const amtText = `${tf.signedAmount >= 0 ? '+' : '−'}${fmtMoney(
+                    Math.abs(tf.signedAmount)
+                  )}`;
+                  return (
+                    <tr key={`trailing-fund-${tf.fund.id}`} className="fund-adj-row">
+                      <td className="left cell-date">{tf.fund.date}</td>
+                      <td colSpan={16} className="fund-adj-desc">
+                        <span className="fund-adj-tag">Accounts Fund</span>
+                        <span>{title}</span>
+                        <strong className={tf.signedAmount >= 0 ? 'pos' : 'neg'}>
+                          ({amtText})
+                        </strong>
+                      </td>
+                      <td className={`calc-cell ${numClass(tf.runningClosingCash)}`}>
+                        {fmtMoney(tf.runningClosingCash)}
+                      </td>
+                      <td className="left cell-remarks">
+                        {tf.fund.note || 'Posted in Accounts'}
+                      </td>
+                      <td className="left cell-actions" style={{ color: 'var(--text-faint)' }}>
+                        —
+                      </td>
+                    </tr>
+                  );
+                })}
             </tbody>
           </table>
         </div>

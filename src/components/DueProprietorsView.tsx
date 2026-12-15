@@ -9,7 +9,7 @@ import {
   copyTextToClipboard,
   dateToPickerFormat,
   fmtMoney,
-  getProprietorAutoCategory,
+  getProprietorAutoCategories,
   getProprietorEffectiveTags,
   getProprietorOverdueDays,
   getProprietorSummary,
@@ -386,7 +386,7 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
   const totalNetSum = shownSummaries.reduce((s, x) => s + x.netDue, 0);
 
   // Form transaction summary & live auto category
-  const formAutoCategory = getProprietorAutoCategory({ dueHistory }, today);
+  const formAutoCategories = getProprietorAutoCategories({ dueHistory }, today);
   const formTotalDue = dueHistory.reduce((s, h) => s + (+(h.dueAmount || 0)), 0);
   const formTotalCol = dueHistory.reduce((s, h) => s + (+(h.dueCollection || 0)), 0);
   let formLastDueDate = '';
@@ -522,25 +522,34 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
                 <div className="prop-auto-cat-box">
                   <div className="prop-auto-cat-top">
                     <span className="prop-auto-cat-title">স্বয়ংক্রিয় ক্যাটাগরি:</span>
-                    {formAutoCategory ? (
-                      <>
-                        <span className={`prop-tag-badge tone-${formAutoCategory.tone}`}>
-                          <span className="prop-tag-dot" />
-                          {formAutoCategory.label}
-                        </span>
-                        <span className="prop-auto-cat-days">
-                          ({formAutoCategory.days} দিন —{' '}
-                          {formAutoCategory.basis === 'open' ? 'বকেয়া বয়স' : 'গড় পরিশোধ সময়'})
-                        </span>
-                      </>
+                    {formAutoCategories.length > 0 ? (
+                      formAutoCategories.map((cat) => (
+                        <React.Fragment key={cat.label}>
+                          <span className={`prop-tag-badge tone-${cat.tone}`}>
+                            <span className="prop-tag-dot" />
+                            {cat.label}
+                          </span>
+                          <span className="prop-auto-cat-days">
+                            (
+                            {cat.basis === 'new-shop'
+                              ? 'প্রথম বাকি ক্রয়'
+                              : cat.basis === 'vip'
+                                ? `${cat.days} দিনে ৳১০,০০০+ পূর্ণ পরিশোধ`
+                                : `${cat.days} দিন — ${
+                                    cat.basis === 'open' ? 'বকেয়া বয়স' : 'সর্বোচ্চ পরিশোধ সময়'
+                                  }`}
+                            )
+                          </span>
+                        </React.Fragment>
+                      ))
                     ) : (
                       <span className="prop-tag-empty">
-                        লেনদেন যোগ করলে দিন অনুযায়ী স্বয়ংক্রিয়ভাবে নির্ধারিত হবে
+                        লেনদেন যোগ করলে নিয়ম অনুযায়ী স্বয়ংক্রিয়ভাবে নির্ধারিত হবে
                       </span>
                     )}
                   </div>
                   <div className="prop-auto-cat-hint">
-                    ০–৫ দিন: নিয়মিত পরিশোধকারী · ৬–২০ দিন: ধীর পরিশোধ · ২১–৩০ দিন: ঝুঁকিপূর্ণ · ৩০+ দিন: উচ্চ ঝুঁকিপূর্ণ
+                    সর্বোচ্চ ৮ দিন: নিয়মিত পরিশোধকারী · ≤২০ দিন (≥৳১০,০০০ পূর্ণ পরিশোধ): বিশ্বস্ত / VIP · ৩০+ দিন (আংশিক পরিশোধ): ধীর পরিশোধ · ৪৫+ দিন (আংশিক পরিশোধ): ঝুঁকিপূর্ণ · প্রথম বাকি ক্রয়: নতুন দোকান
                   </div>
                 </div>
 
@@ -992,7 +1001,7 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
                 pageData.map((p) => {
                   const realIdx = proprietors.indexOf(p);
                   const s = getProprietorSummary(p);
-                  const { autoCategory, allTags: pTags } = getProprietorEffectiveTags(p, today);
+                  const { autoCategories, allTags: pTags } = getProprietorEffectiveTags(p, today);
                   const overdueDays = getProprietorOverdueDays(p, today);
                   const isOverdue30 = overdueDays !== null && overdueDays >= 30;
                   const isCopied = copiedIndex === realIdx;
@@ -1019,11 +1028,15 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
                         ) : (
                           <div className="prop-tag-list">
                             {pTags.map((tag) => {
-                              const isAuto = autoCategory && tag === autoCategory.label;
-                              const titleText = isAuto
-                                ? `স্বয়ংক্রিয় ক্যাটাগরি (${autoCategory.days} দিন — ${
-                                    autoCategory.basis === 'open' ? 'বকেয়া বয়স' : 'গড় পরিশোধ'
-                                  }) · ফিল্টার করতে ক্লিক করুন`
+                              const matchedAuto = autoCategories.find((c) => c.label === tag);
+                              const titleText = matchedAuto
+                                ? matchedAuto.basis === 'new-shop'
+                                  ? 'স্বয়ংক্রিয় ক্যাটাগরি (প্রথমবার বাকিতে মালামাল গ্রহণ) · ফিল্টার করতে ক্লিক করুন'
+                                  : matchedAuto.basis === 'vip'
+                                    ? `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিনে ≥৳১০,০০০ পূর্ণ পরিশোধ) · ফিল্টার করতে ক্লিক করুন`
+                                    : `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিন — ${
+                                        matchedAuto.basis === 'open' ? 'বকেয়া বয়স' : 'সর্বোচ্চ পরিশোধ'
+                                      }) · ফিল্টার করতে ক্লিক করুন`
                                 : `Filter by "${tag}"`;
                               return (
                                 <button

@@ -41,7 +41,7 @@ export interface CalculatedFields {
   K: number; // Due to date (Closing Due)
   N: number; // Commission Received (4.4% of C)
   O: number; // Cash in hand (Closing Cash)
-  currentProductStock: number; // Opening/Previous Stock - Product Delivered + Product Received + Product Adjustment
+  currentProductStock: number; // Opening/Previous Stock - Product Delivered + Product Received - Product Adjustment
 }
 
 export type ComputedLedgerRow = LedgerRow & CalculatedFields;
@@ -64,7 +64,7 @@ export interface ProprietorAutoCategory {
   label: string;
   tone: ProprietorTagTone;
   days: number;
-  basis: 'open' | 'settled';
+  basis: 'open' | 'settled' | 'vip' | 'new-shop';
 }
 
 export interface Proprietor {
@@ -95,6 +95,7 @@ export interface IncentiveRow {
 export interface DisplaySlabRow {
   id: string;
   date: string;       // dd/mm/yyyy
+  month?: string;     // yyyy-mm (Month of Adjustment)
   adjustment: number; // BDT amount
 }
 

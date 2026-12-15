@@ -3,6 +3,7 @@ import { AppMode, DisplaySlabRow } from '../types/ledger';
 import {
   dateToPickerFormat,
   fmtMoney,
+  formatIncentiveMonth,
   numClass,
   openNativeDatePicker,
   pickerToDisplay,
@@ -31,6 +32,7 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
   const [formOpen, setFormOpen] = useState(false);
   const [editIndex, setEditIndex] = useState(-1);
   const [datePicker, setDatePicker] = useState('');
+  const [month, setMonth] = useState('');
   const [adjustment, setAdjustment] = useState('');
   const [snapshot, setSnapshot] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -40,15 +42,17 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
   const formRef = useRef<HTMLDivElement>(null);
   const dateInputRef = useRef<HTMLInputElement>(null);
 
-  const buildSnapshot = (dp = datePicker, adj = adjustment) =>
+  const buildSnapshot = (dp = datePicker, m = month, adj = adjustment) =>
     JSON.stringify({
       date: dp ? pickerToDisplay(dp) : '',
+      month: m,
       adjustment: adj.trim() === '' ? '' : Number(adj) || 0,
     });
 
   const resetForm = () => {
     setEditIndex(-1);
     setDatePicker('');
+    setMonth('');
     setAdjustment('');
     setSnapshot(null);
   };
@@ -56,7 +60,7 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
   const openNewForm = () => {
     resetForm();
     setFormOpen(true);
-    setSnapshot(buildSnapshot('', ''));
+    setSnapshot(buildSnapshot('', '', ''));
     setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 20);
@@ -79,12 +83,14 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
     const r = rows[idx];
     if (!r) return;
     const dp = dateToPickerFormat(r.date);
+    const m = r.month || '';
     const adj = String(r.adjustment ?? 0);
     setEditIndex(idx);
     setDatePicker(dp);
+    setMonth(m);
     setAdjustment(adj);
     setFormOpen(true);
-    setSnapshot(buildSnapshot(dp, adj));
+    setSnapshot(buildSnapshot(dp, m, adj));
     setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 20);
@@ -93,7 +99,11 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
   const handleSave = () => {
     const displayDate = datePicker ? pickerToDisplay(datePicker) : '';
     if (!displayDate) {
-      onToast('Please select a date before saving.', 'error');
+      onToast('Please select an entry date before saving.', 'error');
+      return;
+    }
+    if (!month) {
+      onToast('Please select the Month of Adjustment.', 'error');
       return;
     }
     const trimmed = adjustment.trim();
@@ -107,6 +117,7 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
       {
         ...(editIndex >= 0 && rows[editIndex]?.id ? { id: rows[editIndex].id } : {}),
         date: displayDate,
+        month,
         adjustment: numericVal,
       },
       editIndex
@@ -121,6 +132,7 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
     ? rows.filter(
         (r) =>
           (r.date || '').toLowerCase().includes(q) ||
+          formatIncentiveMonth(r.month || '').toLowerCase().includes(q) ||
           String(r.adjustment || 0).toLowerCase().includes(q)
       )
     : rows;
@@ -187,11 +199,11 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
             <div>
               <div className="form-head-title">
                 {editIndex >= 0
-                  ? `Editing entry — ${pickerToDisplay(datePicker)}`
+                  ? `Editing entry — ${month ? formatIncentiveMonth(month) : pickerToDisplay(datePicker)}`
                   : 'New Display/Slab adjustment'}
               </div>
               <div className="form-head-sub">
-                Select a date and enter the adjustment amount in BDT
+                Select Entry Date, Month of Adjustment, and enter the adjustment amount in BDT
               </div>
             </div>
             <button className="form-close-btn" onClick={handleCancel} title="Close">
@@ -224,6 +236,15 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
                   onChange={(e) => setDatePicker(e.target.value)}
                 />
               </div>
+            </div>
+
+            <div className="field">
+              <label className="field-label">Month of Adjustment</label>
+              <input
+                type="month"
+                value={month}
+                onChange={(e) => setMonth(e.target.value)}
+              />
             </div>
 
             <div className="field">
@@ -285,7 +306,7 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
           </svg>
           <input
             type="text"
-            placeholder="Search date or amount…"
+            placeholder="Search date, month or amount…"
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -300,7 +321,8 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
           <table className="history-table">
             <thead>
               <tr>
-                <th className="left">Date</th>
+                <th className="left">Entry Date</th>
+                <th className="left">Month of Adjustment</th>
                 <th>Adjustment (BDT)</th>
                 <th className="left" style={{ borderLeft: '1px solid rgba(255,255,255,0.12)' }}>
                   Actions
@@ -311,7 +333,7 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
               {pageData.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={3}
+                    colSpan={4}
                     style={{
                       textAlign: 'center',
                       padding: 28,
@@ -330,6 +352,7 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
                   return (
                     <tr key={r.id || `${r.date}-${realIdx}`}>
                       <td className="left cell-date">{r.date}</td>
+                      <td className="left">{r.month ? formatIncentiveMonth(r.month) : '—'}</td>
                       <td className={`cell-num ${numClass(r.adjustment)}`}>
                         {fmtMoney(r.adjustment)}
                       </td>
@@ -372,6 +395,7 @@ export const DisplaySlabAdjustmentView: React.FC<DisplaySlabAdjustmentViewProps>
                   <td className="left" style={{ color: 'white', fontWeight: 700 }}>
                     Total
                   </td>
+                  <td />
                   <td className="cell-num" style={{ color: 'white' }}>
                     {fmtMoney(shownTotal)}
                   </td>

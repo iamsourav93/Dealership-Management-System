@@ -1,7 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { ComputedLedgerRow } from '../types/ledger';
+import { ComputedLedgerRow, InvestorFundEntry } from '../types/ledger';
 import {
   fmtMoney,
+  getPostLedgerFundAdjustments,
   numClass,
   openNativeDatePicker,
   parseDisplayDate,
@@ -10,9 +11,15 @@ import {
 
 interface FullLedgerViewProps {
   computed: ComputedLedgerRow[];
+  openingCash: number;
+  investorFunds: InvestorFundEntry[];
 }
 
-export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
+export const FullLedgerView: React.FC<FullLedgerViewProps> = ({
+  computed,
+  openingCash,
+  investorFunds,
+}) => {
   const [fromVal, setFromVal] = useState('');
   const [toVal, setToVal] = useState('');
 
@@ -23,15 +30,13 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
   const to = toVal ? new Date(`${toVal}T23:59:59`) : null;
   const hasFilter = !!(from || to);
 
-  const filtered = hasFilter
-    ? computed.filter((r) => {
-        const d = parseDisplayDate(r.date);
-        if (!d) return false;
-        if (from && d < from) return false;
-        if (to && d > to) return false;
-        return true;
-      })
-    : computed;
+  const {
+    filteredLedger: filtered,
+    trailingFunds,
+    closingCash,
+  } = getPostLedgerFundAdjustments(computed, investorFunds, openingCash, from, to);
+
+  const hasActivity = filtered.length > 0 || trailingFunds.length > 0;
 
   const totals = {
     C: filtered.reduce((s, r) => s + (+(r.C || 0)), 0),
@@ -126,6 +131,32 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
         </div>
       </div>
 
+      <div className="ledger-cash-banner">
+        <div className="ledger-cash-item">
+          <span className="ledger-cash-label">Closing Cash</span>
+          <span className={`ledger-cash-val ${numClass(closingCash)}`}>{fmtMoney(closingCash)}</span>
+        </div>
+        {last && (
+          <>
+            <div className="ledger-cash-item">
+              <span className="ledger-cash-label">Closing Due</span>
+              <span className="ledger-cash-val">{fmtMoney(last.K)}</span>
+            </div>
+            <div className="ledger-cash-item">
+              <span className="ledger-cash-label">Total/Current Product Stock</span>
+              <span className={`ledger-cash-val ${numClass(last.currentProductStock)}`}>
+                {fmtMoney(last.currentProductStock)}
+              </span>
+            </div>
+          </>
+        )}
+        {trailingFunds.length > 0 && (
+          <div className="ledger-cash-note">
+            Accounts থেকে পোস্টকৃত {trailingFunds.length}টি Investor Fund এন্ট্রিসহ আপডেটেড (Overview ও Accounts-এর সাথে সামঞ্জস্যপূর্ণ)।
+          </div>
+        )}
+      </div>
+
       <div className="table-card">
         <div className="table-scroll">
           <table id="report-table" className="history-table">
@@ -134,8 +165,8 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
                 <th className="left">Date</th>
                 <th>Product Delivered</th>
                 <th>Product Received</th>
-                <th className="calc-col">Total/Current Product Stock</th>
                 <th>Product Adjustment</th>
+                <th className="calc-col">Total/Current Product Stock</th>
                 <th className="calc-col">Collection Target</th>
                 <th className="calc-col">Delivered Collection</th>
                 <th>Due Recovered</th>
@@ -161,7 +192,7 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
+              {!hasActivity ? (
                 <tr>
                   <td
                     colSpan={19}
@@ -176,34 +207,63 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
                   </td>
                 </tr>
               ) : (
-                filtered.map((r, idx) => (
-                  <tr key={`${r.date}-${idx}`}>
-                    <td className="left cell-date">{r.date}</td>
-                    <td className="cell-num">{fmtMoney(r.C)}</td>
-                    <td className="cell-num">{fmtMoney(r.productReceived || 0)}</td>
-                    <td className={`calc-cell ${numClass(r.currentProductStock)}`}>
-                      {fmtMoney(r.currentProductStock)}
-                    </td>
-                    <td className="cell-num">{fmtMoney(r.Q)}</td>
-                    <td className="calc-cell">{fmtMoney(r.D)}</td>
-                    <td className="calc-cell">{fmtMoney(r.E)}</td>
-                    <td className="cell-num">{fmtMoney(r.F)}</td>
-                    <td className="calc-cell">{fmtMoney(r.G)}</td>
-                    <td className="cell-num">{fmtMoney(r.H)}</td>
-                    <td className="calc-cell">{fmtMoney(r.I)}</td>
-                    <td className="cell-num">{fmtMoney(r.J)}</td>
-                    <td className="calc-cell">{fmtMoney(r.K)}</td>
-                    <td className="cell-num">{fmtMoney(r.L)}</td>
-                    <td className="cell-num">{fmtMoney(r.M)}</td>
-                    <td className="cell-num">{fmtMoney(r.R)}</td>
-                    <td className="calc-cell">{fmtMoney(r.N)}</td>
-                    <td className={`calc-cell ${numClass(r.O)}`}>{fmtMoney(r.O)}</td>
-                    <td className="left cell-remarks">{r.P || ''}</td>
-                  </tr>
-                ))
+                <>
+                  {filtered.map((r, idx) => (
+                    <tr key={`${r.date}-${idx}`}>
+                      <td className="left cell-date">{r.date}</td>
+                      <td className="cell-num">{fmtMoney(r.C)}</td>
+                      <td className="cell-num">{fmtMoney(r.productReceived || 0)}</td>
+                      <td className="cell-num">{fmtMoney(r.Q)}</td>
+                      <td className={`calc-cell ${numClass(r.currentProductStock)}`}>
+                        {fmtMoney(r.currentProductStock)}
+                      </td>
+                      <td className="calc-cell">{fmtMoney(r.D)}</td>
+                      <td className="calc-cell">{fmtMoney(r.E)}</td>
+                      <td className="cell-num">{fmtMoney(r.F)}</td>
+                      <td className="calc-cell">{fmtMoney(r.G)}</td>
+                      <td className="cell-num">{fmtMoney(r.H)}</td>
+                      <td className="calc-cell">{fmtMoney(r.I)}</td>
+                      <td className="cell-num">{fmtMoney(r.J)}</td>
+                      <td className="calc-cell">{fmtMoney(r.K)}</td>
+                      <td className="cell-num">{fmtMoney(r.L)}</td>
+                      <td className="cell-num">{fmtMoney(r.M)}</td>
+                      <td className="cell-num">{fmtMoney(r.R)}</td>
+                      <td className="calc-cell">{fmtMoney(r.N)}</td>
+                      <td className={`calc-cell ${numClass(r.O)}`}>{fmtMoney(r.O)}</td>
+                      <td className="left cell-remarks">{r.P || ''}</td>
+                    </tr>
+                  ))}
+                  {trailingFunds.map((tf) => {
+                    const isGiven = tf.fund.type === 'given';
+                    const title = isGiven
+                      ? 'Fund Provide to Ratna Traders'
+                      : 'Fund Received by Investor';
+                    const amtText = `${tf.signedAmount >= 0 ? '+' : '−'}${fmtMoney(
+                      Math.abs(tf.signedAmount)
+                    )}`;
+                    return (
+                      <tr key={`full-trailing-fund-${tf.fund.id}`} className="fund-adj-row">
+                        <td className="left cell-date">{tf.fund.date}</td>
+                        <td colSpan={16} className="fund-adj-desc">
+                          <span className="fund-adj-tag">Accounts Fund</span>
+                          <span>{title}</span>
+                          <strong className={tf.signedAmount >= 0 ? 'pos' : 'neg'}>
+                            ({amtText})
+                          </strong>
+                        </td>
+                        <td className={`calc-cell ${numClass(tf.runningClosingCash)}`}>
+                          {fmtMoney(tf.runningClosingCash)}
+                        </td>
+                        <td className="left cell-remarks">
+                          {tf.fund.note || 'Posted in Accounts'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </>
               )}
             </tbody>
-            {filtered.length > 0 && (
+            {hasActivity && (
               <tfoot>
                 <tr style={{ background: 'var(--ink)' }}>
                   <td className="left" style={{ color: 'white', fontWeight: 700 }}>
@@ -216,10 +276,10 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
                     {fmtMoney(totals.productReceived)}
                   </td>
                   <td className="cell-num" style={{ color: 'white' }}>
-                    {fmtMoney(last?.currentProductStock || 0)}
+                    {fmtMoney(totals.Q)}
                   </td>
                   <td className="cell-num" style={{ color: 'white' }}>
-                    {fmtMoney(totals.Q)}
+                    {fmtMoney(last?.currentProductStock || 0)}
                   </td>
                   <td className="cell-num" style={{ color: 'rgba(255,255,255,.5)' }}>
                     —
@@ -257,8 +317,8 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({ computed }) => {
                   <td className="cell-num" style={{ color: 'white' }}>
                     {fmtMoney(totals.N)}
                   </td>
-                  <td className="cell-num" style={{ color: 'white' }}>
-                    {fmtMoney(last?.O || 0)}
+                  <td className="cell-num" style={{ color: 'white', fontWeight: 700 }}>
+                    {fmtMoney(closingCash)}
                   </td>
                   <td style={{ color: 'white' }} />
                 </tr>

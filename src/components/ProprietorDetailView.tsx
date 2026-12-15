@@ -480,16 +480,19 @@ export const ProprietorDetailView: React.FC<ProprietorDetailViewProps> = ({
             {tags.length > 0 && (
               <div className="prop-detail-tags-row">
                 {tags.map((tag) => {
-                  const isAuto = effectiveTags.autoCategory?.label === tag;
+                  const matchedAuto = effectiveTags.autoCategories.find((c) => c.label === tag);
+                  const autoTitle = matchedAuto
+                    ? matchedAuto.basis === 'new-shop'
+                      ? 'স্বয়ংক্রিয় ক্যাটাগরি (প্রথমবার বাকিতে মালামাল গ্রহণ)'
+                      : matchedAuto.basis === 'vip'
+                        ? `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিনে ≥৳১০,০০০ পূর্ণ পরিশোধ)`
+                        : `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিন)`
+                    : undefined;
                   return (
                     <span
                       key={tag}
                       className={`prop-tag-badge tone-${getProprietorTagTone(tag)}`}
-                      title={
-                        isAuto && effectiveTags.autoCategory
-                          ? `স্বয়ংক্রিয় ক্যাটাগরি (${effectiveTags.autoCategory.days} দিন)`
-                          : undefined
-                      }
+                      title={autoTitle}
                     >
                       <span className="prop-tag-dot" />
                       {tag}

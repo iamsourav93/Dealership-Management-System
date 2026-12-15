@@ -358,6 +358,7 @@ export default function App() {
         entry.id ||
         `slab_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       date: entry.date,
+      ...(entry.month ? { month: entry.month } : {}),
       adjustment: entry.adjustment,
     };
     const next =
@@ -387,7 +388,7 @@ export default function App() {
         createTrashItem(
           'display_slab',
           r.date,
-          `Adjustment ${fmtMoney(r.adjustment)}`,
+          `${r.month ? `${formatIncentiveMonth(r.month)} · ` : ''}Adjustment ${fmtMoney(r.adjustment)}`,
           r
         )
       );
@@ -1188,7 +1189,13 @@ export default function App() {
           />
         )}
 
-        {currentView === 'report' && <FullLedgerView computed={computed} />}
+        {currentView === 'report' && (
+          <FullLedgerView
+            computed={computed}
+            openingCash={openingCash}
+            investorFunds={investorFunds}
+          />
+        )}
 
         {currentView === 'proprietors' && (
           <DueProprietorsView

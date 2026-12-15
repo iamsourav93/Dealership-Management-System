@@ -151,13 +151,13 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     priorGivenList.length === 0 &&
     endsBeforeStart
       ? 0
-      : openingCash + priorLedgerNet + investorFundOpening - investorGivenOpening;
+      : openingCash + priorLedgerNet - investorFundOpening + investorGivenOpening;
   const cashIn = ledgerFiltered.reduce((s, r) => s + r.I, 0);
   const cashOut = ledgerFiltered.reduce(
     (s, r) => s + (+(r.L || 0)) + (+(r.M || 0)) + (+(r.R || 0)),
     0
   );
-  const cashClosing = cashOpening + cashIn + investorFundIn - investorGivenOut - cashOut;
+  const cashClosing = cashOpening + cashIn - investorFundIn + investorGivenOut - cashOut;
 
   // 3. Commission Account
   const commissionTotal = ledgerFiltered.reduce((s, r) => s + (+(r.N || 0)), 0);
@@ -483,8 +483,8 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           )}
           {renderRow('Opening Cash', fmtMoney(cashOpening))}
           {renderRow('Cash In (Net Market Cash)', fmtMoney(cashIn), 'pos')}
-          {renderRow('Fund received by Investor', fmtMoney(investorFundIn), 'pos')}
-          {renderRow('Fund Provide to Ratna Traders', fmtMoney(investorGivenOut), 'neg')}
+          {renderRow('Fund received by Investor', fmtMoney(investorFundIn), 'neg')}
+          {renderRow('Fund Provide to Ratna Traders', fmtMoney(investorGivenOut), 'pos')}
           {renderRow('Cash Out (Square + Expenses)', fmtMoney(cashOut), 'neg')}
           <div className="account-closing-row">
             <span className="account-closing-label">Closing Cash</span>
@@ -498,7 +498,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         <div className="account-card">
           <div className="account-card-title">Fund received by Investor</div>
           <div className="account-card-sub">
-            বিনিয়োগকারীর কাছ থেকে প্রাপ্ত মূলধন/তহবিল — এটি সরাসরি Cash Account-এর Closing Cash-এ যোগ হয়।
+            বিনিয়োগকারীর কাছ থেকে প্রাপ্ত মূলধন/তহবিল — এটি সরাসরি Cash Account-এর Closing Cash থেকে বিয়োগ হয়।
           </div>
           {appMode === 'owner' ? (
             <div className="investor-fund-box">
@@ -545,7 +545,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     {f.note && <span className="investor-fund-note">{f.note}</span>}
                   </div>
                   <div className="investor-fund-right">
-                    <span className="investor-fund-amt">+{fmtMoney(f.amount)}</span>
+                    <span className="investor-fund-amt neg">−{fmtMoney(f.amount)}</span>
                     {appMode === 'owner' && (
                       <button
                         className="investor-fund-del"
@@ -565,10 +565,10 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           )}
 
           {hasFilter && renderRow('Opening Balance', fmtMoney(investorFundOpening))}
-          {renderRow('Received in Period', fmtMoney(investorFundIn), 'pos')}
+          {renderRow('Received in Period', fmtMoney(investorFundIn), 'neg')}
           <div className="account-closing-row">
             <span className="account-closing-label">Total Fund Received</span>
-            <span className="account-closing-val pos">{fmtMoney(investorFundClosing)}</span>
+            <span className="account-closing-val neg">{fmtMoney(investorFundClosing)}</span>
           </div>
         </div>
 
@@ -576,7 +576,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         <div className="account-card">
           <div className="account-card-title">Fund Provide to Ratna Traders</div>
           <div className="account-card-sub">
-            Ratna Traders-কে প্রদান করা তহবিল — এটি সরাসরি Cash Account-এর Closing Cash থেকে বাদ যায়।
+            Ratna Traders-কে প্রদান করা তহবিল — এটি সরাসরি Cash Account-এর Closing Cash-এ যোগ হয়।
           </div>
           {appMode === 'owner' ? (
             <div className="investor-fund-box">
@@ -623,7 +623,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     {f.note && <span className="investor-fund-note">{f.note}</span>}
                   </div>
                   <div className="investor-fund-right">
-                    <span className="investor-fund-amt neg">−{fmtMoney(f.amount)}</span>
+                    <span className="investor-fund-amt">+{fmtMoney(f.amount)}</span>
                     {appMode === 'owner' && (
                       <button
                         className="investor-fund-del"
@@ -643,10 +643,10 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           )}
 
           {hasFilter && renderRow('Opening Balance', fmtMoney(investorGivenOpening))}
-          {renderRow('Provided in Period', fmtMoney(investorGivenOut), 'neg')}
+          {renderRow('Provided in Period', fmtMoney(investorGivenOut), 'pos')}
           <div className="account-closing-row">
             <span className="account-closing-label">Total Fund Provided</span>
-            <span className="account-closing-val neg">{fmtMoney(investorGivenClosing)}</span>
+            <span className="account-closing-val pos">{fmtMoney(investorGivenClosing)}</span>
           </div>
         </div>
 
@@ -691,7 +691,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         <div className="account-card">
           <div className="account-card-title">Product Stock Account</div>
           <div className="account-card-sub">
-            পণ্যের স্টকের হিসাব — পূর্বের স্টক থেকে Product Delivered বিয়োগ, Product Received যোগ ও Product Adjustment যুক্ত হয়ে অটোমেটিক আপডেট হয়।
+            পণ্যের স্টকের হিসাব — পূর্বের স্টক থেকে Product Delivered বিয়োগ, Product Received যোগ ও Product Adjustment বিয়োগ হয়ে অটোমেটিক আপডেট হয়।
           </div>
           {appMode === 'viewer' ? (
             <div className="opening-cash-set">
@@ -719,7 +719,11 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           {renderRow('Opening Stock', fmtMoney(stockOpening))}
           {renderRow('Product Received (+)', fmtMoney(stockReceived), 'pos')}
           {renderRow('Product Delivered (-)', fmtMoney(stockDelivered), 'neg')}
-          {renderRow('Product Adjustment', fmtMoney(stockAdjustment), stockAdjustment < 0 ? 'neg' : 'pos')}
+          {renderRow(
+            'Product Adjustment (-)',
+            fmtMoney(stockAdjustment),
+            stockAdjustment > 0 ? 'neg' : stockAdjustment < 0 ? 'pos' : ''
+          )}
           <div className="account-closing-row">
             <span className="account-closing-label">Closing Product Stock</span>
             <span className={`account-closing-val ${stockClosing < 0 ? 'neg' : 'pos'}`}>
