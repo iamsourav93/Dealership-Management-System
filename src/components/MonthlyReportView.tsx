@@ -74,7 +74,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   onUpdateStatementMonth,
 }) => {
   const [reportTab, setReportTab] = useState<StatementTab>('financial');
-  const [inputsOpen, setInputsOpen] = useState(true);
+  const [inputsOpen, setInputsOpen] = useState(false);
 
   const availableMonths = useMemo(() => {
     const keys = new Set<string>();

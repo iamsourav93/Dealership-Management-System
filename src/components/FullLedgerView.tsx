@@ -131,32 +131,6 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({
         </div>
       </div>
 
-      <div className="ledger-cash-banner">
-        <div className="ledger-cash-item">
-          <span className="ledger-cash-label">Closing Cash</span>
-          <span className={`ledger-cash-val ${numClass(closingCash)}`}>{fmtMoney(closingCash)}</span>
-        </div>
-        {last && (
-          <>
-            <div className="ledger-cash-item">
-              <span className="ledger-cash-label">Closing Due</span>
-              <span className="ledger-cash-val">{fmtMoney(last.K)}</span>
-            </div>
-            <div className="ledger-cash-item">
-              <span className="ledger-cash-label">Total/Current Product Stock</span>
-              <span className={`ledger-cash-val ${numClass(last.currentProductStock)}`}>
-                {fmtMoney(last.currentProductStock)}
-              </span>
-            </div>
-          </>
-        )}
-        {trailingFunds.length > 0 && (
-          <div className="ledger-cash-note">
-            Accounts থেকে পোস্টকৃত {trailingFunds.length}টি Investor Fund এন্ট্রিসহ আপডেটেড (Overview ও Accounts-এর সাথে সামঞ্জস্যপূর্ণ)।
-          </div>
-        )}
-      </div>
-
       <div className="table-card">
         <div className="table-scroll">
           <table id="report-table" className="history-table">

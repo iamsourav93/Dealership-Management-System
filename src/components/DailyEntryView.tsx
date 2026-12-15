@@ -204,8 +204,6 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
   );
 
   const postLedger = getPostLedgerFundAdjustments(computed, investorFunds, openingCash);
-  const currentClosingCash = postLedger.closingCash;
-  const lastLedgerRow = computed.length > 0 ? computed[computed.length - 1] : null;
 
   const q = searchQuery.toLowerCase();
   const filtered = q
@@ -443,34 +441,6 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
             }}
           />
         </div>
-      </div>
-
-      <div className="ledger-cash-banner">
-        <div className="ledger-cash-item">
-          <span className="ledger-cash-label">Current Closing Cash</span>
-          <span className={`ledger-cash-val ${numClass(currentClosingCash)}`}>
-            {fmtMoney(currentClosingCash)}
-          </span>
-        </div>
-        {lastLedgerRow && (
-          <>
-            <div className="ledger-cash-item">
-              <span className="ledger-cash-label">Closing Due</span>
-              <span className="ledger-cash-val">{fmtMoney(lastLedgerRow.K)}</span>
-            </div>
-            <div className="ledger-cash-item">
-              <span className="ledger-cash-label">Current Product Stock</span>
-              <span className={`ledger-cash-val ${numClass(lastLedgerRow.currentProductStock)}`}>
-                {fmtMoney(lastLedgerRow.currentProductStock)}
-              </span>
-            </div>
-          </>
-        )}
-        {postLedger.trailingFunds.length > 0 && (
-          <div className="ledger-cash-note">
-            Accounts থেকে পোস্টকৃত {postLedger.trailingFunds.length}টি Investor Fund এন্ট্রিসহ আপডেটেড (Overview ও Accounts-এর সাথে সামঞ্জস্যপূর্ণ)।
-          </div>
-        )}
       </div>
 
       <div className="table-card">
