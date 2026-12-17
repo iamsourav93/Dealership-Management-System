@@ -405,6 +405,22 @@ body.dark-mode #dark-mode-toggle .icon-moon { display: block; }
 }
 .report-type-tab:hover { border-color: var(--teal); color: var(--teal-deep); }
 .report-type-tab.active { background: var(--teal-deep); border-color: var(--teal-deep); color: white; }
+.report-sub-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; padding-left: 4px; }
+.report-sub-tab {
+  padding: 7px 16px; border: 1.5px solid var(--paper-line); border-radius: var(--radius-sm);
+  background: var(--paper-card); color: var(--text-mid); font-size: 12px; font-weight: 700;
+  letter-spacing: 0.3px; cursor: pointer; transition: all 0.15s;
+}
+.report-sub-tab:hover { border-color: var(--teal); color: var(--teal-deep); }
+.report-sub-tab.active { background: var(--teal-wash); border-color: var(--teal-deep); color: var(--teal-deep); }
+.report-empty-prompt {
+  padding: 24px 22px; background: var(--paper-card); border: 1px dashed var(--paper-line);
+  border-radius: var(--radius); color: var(--text-mid); font-size: 13px; text-align: center;
+}
+.report-pickers-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-bottom: 18px;
+}
+.report-pickers-row .report-month-picker { margin-bottom: 0; }
 .report-month-picker { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; font-size: 12.5px; font-weight: 600; color: var(--text-mid); }
 .report-month-picker select {
   border: 1.5px solid var(--paper-line); border-radius: var(--radius-sm); padding: 7px 12px;
@@ -1760,7 +1776,7 @@ body.dark-mode .action-btn.receipt-btn:hover {
   .prop-mobile-link { color: #1A2030 !important; text-decoration: none !important; padding: 0; margin: 0; }
   .prop-mobile-link svg { display: none !important; }
   .entries-pagesize, .pagination-bar { display: none !important; }
-  .report-month-picker, .report-type-tabs, .bs-extras-bar, .fs-inputs-card, .topbar { display: none !important; }
+  .report-pickers-row, .report-month-picker, .report-type-tabs, .report-sub-tabs, .bs-extras-bar, .fs-inputs-card, .topbar { display: none !important; }
   .view { padding: 0 !important; }
   .report-paper { box-shadow: none; border: none; max-width: 100%; padding: 0; }
   .fs-pages-stack { display: block; }
