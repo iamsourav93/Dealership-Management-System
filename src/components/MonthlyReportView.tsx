@@ -102,18 +102,27 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     return Array.from(fyStarts).sort((a, b) => b - a);
   }, [availableMonths]);
 
+  const allReportMonths = useMemo(() => {
+    const keys = new Set<string>(availableMonths);
+    availableFiscalYears.forEach((fyStart) => {
+      getFiscalYearInfo(fyStart).monthKeys.forEach((mk) => keys.add(mk));
+    });
+    return Array.from(keys).sort().reverse();
+  }, [availableMonths, availableFiscalYears]);
+
   const [selectedFyStart, setSelectedFyStart] = useState<number>(() => availableFiscalYears[0]);
   const activeFyStart = availableFiscalYears.includes(selectedFyStart)
     ? selectedFyStart
     : availableFiscalYears[0];
   const fyInfo = useMemo(() => getFiscalYearInfo(activeFyStart), [activeFyStart]);
 
-  const [selectedIncomeMonth, setSelectedIncomeMonth] = useState<string>('FY');
-  const activeIncomeMonth =
-    selectedIncomeMonth === 'FY' || fyInfo.monthKeys.includes(selectedIncomeMonth)
-      ? selectedIncomeMonth
-      : 'FY';
-  const isIncomeMonthly = activeIncomeMonth !== 'FY';
+  const [incomeMode, setIncomeMode] = useState<'fy' | 'month'>('fy');
+  const isIncomeMonthly = incomeMode === 'month';
+
+  const [selectedIncomeMonth, setSelectedIncomeMonth] = useState<string>(() => availableMonths[0]);
+  const activeIncomeMonth = allReportMonths.includes(selectedIncomeMonth)
+    ? selectedIncomeMonth
+    : availableMonths[0];
 
   const defaultInputMonthInFy = useMemo(() => {
     const latestWithData = availableMonths.find((mk) => fyInfo.monthKeys.includes(mk));
@@ -130,23 +139,26 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   const activeBsFyStart = availableFiscalYears.includes(selectedBsFyStart)
     ? selectedBsFyStart
     : availableFiscalYears[0];
-  const bsFyInfo = useMemo(() => getFiscalYearInfo(activeBsFyStart), [activeBsFyStart]);
+  const bsSelectedFyInfo = useMemo(() => getFiscalYearInfo(activeBsFyStart), [activeBsFyStart]);
+
+  const [bsMode, setBsMode] = useState<'fy' | 'month'>('month');
+  const isBsFyMode = bsMode === 'fy';
 
   const [selectedBsMonth, setSelectedBsMonth] = useState<string>(() => availableMonths[0]);
-  const activeBsMonth =
-    selectedBsMonth === 'FY' || bsFyInfo.monthKeys.includes(selectedBsMonth)
-      ? selectedBsMonth
-      : 'FY';
-  const isBsFyMode = activeBsMonth === 'FY';
+  const activeBsMonth = allReportMonths.includes(selectedBsMonth)
+    ? selectedBsMonth
+    : availableMonths[0];
 
-  const bsTargetMonthKey = isBsFyMode ? `${bsFyInfo.endYear}-06` : activeBsMonth;
+  const bsTargetMonthKey = isBsFyMode ? `${bsSelectedFyInfo.endYear}-06` : activeBsMonth;
   const [bsY, bsM] = bsTargetMonthKey.split('-').map(Number);
+  const bsEffectiveFyStart = isBsFyMode ? activeBsFyStart : getFiscalYearStartYear(bsY, bsM);
+  const bsFyInfo = useMemo(() => getFiscalYearInfo(bsEffectiveFyStart), [bsEffectiveFyStart]);
   const bsLastDay = new Date(bsY, bsM, 0).getDate();
   const bsMonthName = MONTH_NAMES_FULL[bsM - 1];
-  const bsFrom = isBsFyMode ? bsFyInfo.from : new Date(bsY, bsM - 1, 1);
-  const bsTo = isBsFyMode ? bsFyInfo.to : new Date(bsY, bsM, 0, 23, 59, 59);
+  const bsFrom = isBsFyMode ? bsSelectedFyInfo.from : new Date(bsY, bsM - 1, 1);
+  const bsTo = isBsFyMode ? bsSelectedFyInfo.to : new Date(bsY, bsM, 0, 23, 59, 59);
   const asAtLabel = isBsFyMode
-    ? `BALANCE SHEET AS AT 30 JUNE ${bsFyInfo.endYear}`
+    ? `BALANCE SHEET AS AT 30 JUNE ${bsSelectedFyInfo.endYear}`
     : `BALANCE SHEET AS AT ${bsLastDay} ${bsMonthName.toUpperCase()} ${bsY}`;
 
   // Income & Expenditure Statement period range (Full Fiscal Year OR Selected Month)
@@ -280,7 +292,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   );
   const bsFyYtdManual = sumFiscalYearStatementInputs(
     statementStore,
-    activeBsFyStart,
+    bsEffectiveFyStart,
     bsTargetMonthKey
   );
   const bsFyYtdIncome =
@@ -383,16 +395,32 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
         <>
           {reportTab === 'financial' ? (
             <div className="report-pickers-row">
-              <div className="report-month-picker">
-                <label htmlFor="report-fy-select">অর্থবছর বেছে নিন</label>
+              <div className={`report-month-picker ${incomeMode === 'fy' ? 'active' : ''}`}>
+                <label htmlFor="report-fy-mode">
+                  <input
+                    id="report-fy-mode"
+                    type="radio"
+                    name="income-period-mode"
+                    checked={incomeMode === 'fy'}
+                    onChange={() => setIncomeMode('fy')}
+                  />
+                  অর্থবছর বেছে নিন
+                </label>
                 <select
                   id="report-fy-select"
-                  value={String(activeFyStart)}
+                  aria-label="অর্থবছর বেছে নিন"
+                  value={incomeMode === 'fy' ? String(activeFyStart) : ''}
+                  onFocus={() => setIncomeMode('fy')}
                   onChange={(e) => {
                     setSelectedFyStart(Number(e.target.value));
-                    setSelectedIncomeMonth('FY');
+                    setIncomeMode('fy');
                   }}
                 >
+                  {incomeMode === 'month' && (
+                    <option value="" disabled hidden>
+                      —
+                    </option>
+                  )}
                   {availableFiscalYears.map((fyStart) => {
                     const info = getFiscalYearInfo(fyStart);
                     return (
@@ -403,15 +431,33 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                   })}
                 </select>
               </div>
-              <div className="report-month-picker">
-                <label htmlFor="report-income-month-select">মাস বেছে নিন</label>
+              <div className={`report-month-picker ${incomeMode === 'month' ? 'active' : ''}`}>
+                <label htmlFor="report-income-month-mode">
+                  <input
+                    id="report-income-month-mode"
+                    type="radio"
+                    name="income-period-mode"
+                    checked={incomeMode === 'month'}
+                    onChange={() => setIncomeMode('month')}
+                  />
+                  মাস বেছে নিন
+                </label>
                 <select
                   id="report-income-month-select"
-                  value={activeIncomeMonth}
-                  onChange={(e) => setSelectedIncomeMonth(e.target.value)}
+                  aria-label="মাস বেছে নিন"
+                  value={incomeMode === 'month' ? activeIncomeMonth : ''}
+                  onFocus={() => setIncomeMode('month')}
+                  onChange={(e) => {
+                    setSelectedIncomeMonth(e.target.value);
+                    setIncomeMode('month');
+                  }}
                 >
-                  <option value="FY">সকল মাস ({fyInfo.label})</option>
-                  {fyInfo.monthKeys.map((mk) => (
+                  {incomeMode === 'fy' && (
+                    <option value="" disabled hidden>
+                      —
+                    </option>
+                  )}
+                  {allReportMonths.map((mk) => (
                     <option key={mk} value={mk}>
                       {formatMonthKeyLabel(mk)}
                     </option>
@@ -421,16 +467,32 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
             </div>
           ) : (
             <div className="report-pickers-row">
-              <div className="report-month-picker">
-                <label htmlFor="report-bs-fy-select">অর্থবছর বেছে নিন</label>
+              <div className={`report-month-picker ${bsMode === 'fy' ? 'active' : ''}`}>
+                <label htmlFor="report-bs-fy-mode">
+                  <input
+                    id="report-bs-fy-mode"
+                    type="radio"
+                    name="bs-period-mode"
+                    checked={bsMode === 'fy'}
+                    onChange={() => setBsMode('fy')}
+                  />
+                  অর্থবছর বেছে নিন
+                </label>
                 <select
                   id="report-bs-fy-select"
-                  value={String(activeBsFyStart)}
+                  aria-label="অর্থবছর বেছে নিন"
+                  value={bsMode === 'fy' ? String(activeBsFyStart) : ''}
+                  onFocus={() => setBsMode('fy')}
                   onChange={(e) => {
                     setSelectedBsFyStart(Number(e.target.value));
-                    setSelectedBsMonth('FY');
+                    setBsMode('fy');
                   }}
                 >
+                  {bsMode === 'month' && (
+                    <option value="" disabled hidden>
+                      —
+                    </option>
+                  )}
                   {availableFiscalYears.map((fyStart) => {
                     const info = getFiscalYearInfo(fyStart);
                     return (
@@ -441,15 +503,33 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                   })}
                 </select>
               </div>
-              <div className="report-month-picker">
-                <label htmlFor="report-month-select">মাস বেছে নিন</label>
+              <div className={`report-month-picker ${bsMode === 'month' ? 'active' : ''}`}>
+                <label htmlFor="report-bs-month-mode">
+                  <input
+                    id="report-bs-month-mode"
+                    type="radio"
+                    name="bs-period-mode"
+                    checked={bsMode === 'month'}
+                    onChange={() => setBsMode('month')}
+                  />
+                  মাস বেছে নিন
+                </label>
                 <select
                   id="report-month-select"
-                  value={activeBsMonth}
-                  onChange={(e) => setSelectedBsMonth(e.target.value)}
+                  aria-label="মাস বেছে নিন"
+                  value={bsMode === 'month' ? activeBsMonth : ''}
+                  onFocus={() => setBsMode('month')}
+                  onChange={(e) => {
+                    setSelectedBsMonth(e.target.value);
+                    setBsMode('month');
+                  }}
                 >
-                  <option value="FY">পুরো অর্থবছর (30 June {bsFyInfo.endYear})</option>
-                  {bsFyInfo.monthKeys.map((mk) => (
+                  {bsMode === 'fy' && (
+                    <option value="" disabled hidden>
+                      —
+                    </option>
+                  )}
+                  {allReportMonths.map((mk) => (
                     <option key={mk} value={mk}>
                       {formatMonthKeyLabel(mk)}
                     </option>

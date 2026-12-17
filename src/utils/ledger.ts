@@ -107,7 +107,7 @@ const AUTO_CATEGORY_LABELS_LOWER = new Set([
 ]);
 
 export function isAutoProprietorCategoryTag(tag: string): boolean {
-  return AUTO_CATEGORY_LABELS_LOWER.has((tag || '').trim().toLowerCase());
+  return AUTO_CATEGORY_LABELS_LOWER.has((tag || '').normalize('NFC').trim().toLowerCase());
 }
 
 export function normalizeProprietorTags(rawTags: unknown): string[] {
@@ -120,7 +120,7 @@ export function normalizeProprietorTags(rawTags: unknown): string[] {
   const clean: string[] = [];
   arr.forEach((t) => {
     if (typeof t !== 'string') return;
-    const trimmed = t.trim();
+    const trimmed = t.normalize('NFC').trim();
     if (!trimmed) return;
     const key = trimmed.toLowerCase();
     if (!seen.has(key)) {
@@ -624,10 +624,25 @@ export function numClass(n: number): string {
 
 export function parseDisplayDate(displayDate?: string): Date | null {
   if (!displayDate) return null;
-  const parts = displayDate.split('/');
+  const trimmed = displayDate.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  }
+  const parts = trimmed.split(/[\/\-]/);
   if (parts.length !== 3) return null;
-  const [d, m, y] = parts;
-  return new Date(+y, +m - 1, +d);
+  const [dRaw, mRaw, yRaw] = parts;
+  const d = Number(dRaw);
+  const m = Number(mRaw);
+  let y = Number(yRaw);
+  if (!d || !m || Number.isNaN(y)) return null;
+  if (yRaw.trim().length === 2 || (y >= 0 && y < 100)) {
+    y = 2000 + y;
+  }
+  const dt = new Date(y, m - 1, d);
+  return Number.isNaN(dt.getTime()) ? null : dt;
 }
 
 export function pickerToDisplay(pickerVal: string): string {
@@ -744,6 +759,10 @@ export function getProprietorSummary(p: Proprietor): ProprietorSummary {
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
+function toUtcDayMs(d: Date): number {
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
 export interface ProprietorFifoDueStats {
   settledAvgDays: number | null;
   settledMaxDays: number | null;
@@ -753,6 +772,9 @@ export interface ProprietorFifoDueStats {
   netDue: number;
   dueEntryCount: number;
   hasPartialSettlement: boolean;
+  clearedVipDue: boolean;
+  clearedVipDays: number | null;
+  hasOnlySameDayPayment: boolean;
 }
 
 export function computeProprietorFifoDueStats(
@@ -770,6 +792,9 @@ export function computeProprietorFifoDueStats(
       netDue: 0,
       dueEntryCount: 0,
       hasPartialSettlement: false,
+      clearedVipDue: false,
+      clearedVipDays: null,
+      hasOnlySameDayPayment: false,
     };
   }
 
@@ -786,12 +811,12 @@ export function computeProprietorFifoDueStats(
       totalDue += dueAmt;
       dueEntryCount += 1;
       const d = parseDisplayDate(h.dueDate);
-      dueQueue.push({ remaining: dueAmt, dateMs: d ? d.getTime() : null, seq: idx });
+      dueQueue.push({ remaining: dueAmt, dateMs: d ? toUtcDayMs(d) : null, seq: idx });
     }
     if (colAmt > 0) {
       totalCollection += colAmt;
       const cd = parseDisplayDate(h.dueCollectionDate);
-      colQueue.push({ remaining: colAmt, dateMs: cd ? cd.getTime() : null, seq: idx });
+      colQueue.push({ remaining: colAmt, dateMs: cd ? toUtcDayMs(cd) : null, seq: idx });
     }
   });
 
@@ -806,6 +831,9 @@ export function computeProprietorFifoDueStats(
       netDue,
       dueEntryCount,
       hasPartialSettlement: false,
+      clearedVipDue: false,
+      clearedVipDays: null,
+      hasOnlySameDayPayment: false,
     };
   }
 
@@ -821,12 +849,73 @@ export function computeProprietorFifoDueStats(
   dueQueue.sort(sortByDate);
   colQueue.sort(sortByDate);
 
+  // Track chronological zero-balance clearance milestones for VIP retention
+  const timelineEvents: Array<{
+    kind: 'due' | 'col';
+    amt: number;
+    dateMs: number | null;
+    seq: number;
+  }> = [
+    ...dueQueue.map((d) => ({ kind: 'due' as const, amt: d.remaining, dateMs: d.dateMs, seq: d.seq })),
+    ...colQueue.map((c) => ({ kind: 'col' as const, amt: c.remaining, dateMs: c.dateMs, seq: c.seq })),
+  ].sort((a, b) => {
+    if (a.dateMs !== null && b.dateMs !== null && a.dateMs !== b.dateMs) {
+      return a.dateMs - b.dateMs;
+    }
+    if (a.dateMs !== null && b.dateMs === null) return -1;
+    if (a.dateMs === null && b.dateMs !== null) return 1;
+    if (a.kind !== b.kind) return a.kind === 'due' ? -1 : 1;
+    return a.seq - b.seq;
+  });
+
+  let tlRunning = 0;
+  let tlCumDue = 0;
+  let tlSettledMaxDays: number | null = null;
+  let clearedVipDue = false;
+  let clearedVipDays: number | null = null;
+  const tlDues: Array<{ remaining: number; dateMs: number | null }> = [];
+  let tlDi = 0;
+
+  timelineEvents.forEach((ev) => {
+    if (ev.kind === 'due') {
+      tlRunning += ev.amt;
+      tlCumDue += ev.amt;
+      tlDues.push({ remaining: ev.amt, dateMs: ev.dateMs });
+    } else {
+      tlRunning -= ev.amt;
+      let colRem = ev.amt;
+      while (colRem > 1e-6 && tlDi < tlDues.length) {
+        const dItem = tlDues[tlDi];
+        const m = Math.min(dItem.remaining, colRem);
+        if (m > 0 && dItem.dateMs !== null && ev.dateMs !== null) {
+          const days = Math.max(0, Math.round((ev.dateMs - dItem.dateMs) / DAY_MS));
+          if (tlSettledMaxDays === null || days > tlSettledMaxDays) {
+            tlSettledMaxDays = days;
+          }
+        }
+        dItem.remaining -= m;
+        colRem -= m;
+        if (dItem.remaining <= 1e-6) tlDi += 1;
+      }
+      if (
+        tlRunning <= 1e-6 &&
+        tlCumDue >= 10000 &&
+        tlSettledMaxDays !== null &&
+        tlSettledMaxDays <= 20
+      ) {
+        clearedVipDue = true;
+        clearedVipDays = tlSettledMaxDays;
+      }
+    }
+  });
+
   let di = 0;
   let ci = 0;
   let weightedDaysSum = 0;
   let settledWeightSum = 0;
   let settledMaxDays: number | null = null;
   let hasPartialSettlement = false;
+  let anyLaterDayPayment = false;
 
   while (di < dueQueue.length && ci < colQueue.length) {
     const dItem = dueQueue[di];
@@ -837,6 +926,7 @@ export function computeProprietorFifoDueStats(
     }
     if (matched > 0 && dItem.dateMs !== null && cItem.dateMs !== null) {
       const daysToPay = Math.max(0, Math.round((cItem.dateMs - dItem.dateMs) / DAY_MS));
+      if (daysToPay > 0) anyLaterDayPayment = true;
       weightedDaysSum += matched * daysToPay;
       settledWeightSum += matched;
       if (settledMaxDays === null || daysToPay > settledMaxDays) {
@@ -849,7 +939,7 @@ export function computeProprietorFifoDueStats(
     if (cItem.remaining <= 1e-6) ci += 1;
   }
 
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const todayStart = toUtcDayMs(today);
   let maxOpenDays: number | null = null;
   for (let i = di; i < dueQueue.length; i++) {
     const dItem = dueQueue[i];
@@ -863,6 +953,8 @@ export function computeProprietorFifoDueStats(
 
   const settledAvgDays =
     settledWeightSum > 0 ? Math.round(weightedDaysSum / settledWeightSum) : null;
+  const hasOnlySameDayPayment =
+    totalCollection > 0 && netDue > 0 && settledMaxDays === 0 && !anyLaterDayPayment;
 
   return {
     settledAvgDays,
@@ -873,6 +965,9 @@ export function computeProprietorFifoDueStats(
     netDue,
     dueEntryCount,
     hasPartialSettlement,
+    clearedVipDue,
+    clearedVipDays,
+    hasOnlySameDayPayment,
   };
 }
 
@@ -895,14 +990,21 @@ export function getProprietorAutoCategories(
     netDue,
     dueEntryCount,
     hasPartialSettlement,
+    clearedVipDue,
+    clearedVipDays,
+    hasOnlySameDayPayment,
   } = stats;
 
   if (totalDue <= 0 && totalCollection <= 0) return [];
 
   const categories: ProprietorAutoCategory[] = [];
 
-  // 1. নতুন দোকান: প্রথমবার বাকিতে মালামাল গ্রহণ করেছে (এখনো পরিশোধ শুরু হয়নি)
-  if (dueEntryCount === 1 && totalCollection <= 0 && netDue > 0) {
+  // 1. নতুন দোকান: প্রথমবার বাকিতে মালামাল গ্রহণ করেছে (এখনো পরিশোধ শুরু হয়নি, বা শুধু প্রথম দিনেই নগদ ডাউন-পেমেন্ট সহ বাকি)
+  if (
+    dueEntryCount === 1 &&
+    netDue > 0 &&
+    (totalCollection <= 0 || (hasOnlySameDayPayment && (maxOpenDays === null || maxOpenDays <= 30)))
+  ) {
     categories.push({
       label: 'নতুন দোকান',
       tone: 'neutral',
@@ -933,30 +1035,37 @@ export function getProprietorAutoCategories(
   // 2. নিয়মিত পরিশোধকারী: সর্বোচ্চ ৮ দিনের মধ্যে পরিশোধ
   if (
     totalCollection > 0 &&
-    effectiveDays !== null &&
-    effectiveDays <= 8 &&
-    (maxOpenDays === null || maxOpenDays <= 8)
+    settledMaxDays !== null &&
+    settledMaxDays <= 8 &&
+    (maxOpenDays === null || maxOpenDays <= 8) &&
+    !(dueEntryCount === 1 && hasOnlySameDayPayment)
   ) {
     categories.push({
       label: 'নিয়মিত পরিশোধকারী',
       tone: 'good',
-      days: effectiveDays,
+      days: effectiveDays ?? settledMaxDays,
       basis,
     });
   }
 
   // 3. বিশ্বস্ত / VIP: ২০ দিনের মধ্যে সম্পূর্ণ বকেয়া পরিশোধ এবং ন্যূনতম ১০,০০০ টাকার পণ্য গ্রহণ
-  if (
+  const currentClearedVip =
     totalDue >= 10000 &&
     totalCollection >= totalDue &&
     netDue <= 0 &&
     settledMaxDays !== null &&
-    settledMaxDays <= 20
-  ) {
+    settledMaxDays <= 20;
+  const retainedPriorVip =
+    clearedVipDue &&
+    netDue > 0 &&
+    (maxOpenDays === null || maxOpenDays <= 20) &&
+    (settledMaxDays === null || settledMaxDays <= 20);
+
+  if (currentClearedVip || retainedPriorVip) {
     categories.push({
       label: 'বিশ্বস্ত / VIP',
       tone: 'vip',
-      days: settledMaxDays,
+      days: currentClearedVip ? (settledMaxDays as number) : (clearedVipDays ?? 0),
       basis: 'vip',
     });
   }
@@ -1017,8 +1126,7 @@ export function getProprietorOverdueDays(p: Proprietor, today = new Date()): num
   if (maxOpenDays !== null) return maxOpenDays;
   const lastD = parseDisplayDate(s.lastDueDate);
   if (!lastD) return null;
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  return Math.max(0, Math.floor((todayStart - lastD.getTime()) / DAY_MS));
+  return Math.max(0, Math.floor((toUtcDayMs(today) - toUtcDayMs(lastD)) / DAY_MS));
 }
 
 export function isProprietorOverdue30Plus(p: Proprietor, today = new Date()): boolean {

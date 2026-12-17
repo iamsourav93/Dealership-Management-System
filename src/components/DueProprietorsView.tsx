@@ -248,8 +248,35 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
       onToast('Please enter a valid mobile number, e.g. 01712345678.', 'error');
       return;
     }
+    const pendingDue = +txDueAmount || 0;
+    const pendingDueDate = pickerToDisplay(txDueDate);
+    const pendingCol = +txDueCollection || 0;
+    const pendingColDate = pickerToDisplay(txDueCollectionDate);
+    const nextHistory = dueHistory.slice();
+
+    if (pendingDue !== 0 || pendingCol !== 0) {
+      if (pendingDue > 0 && !pendingDueDate) {
+        onToast('Please pick a Due Date for this due amount.', 'error');
+        return;
+      }
+      if (pendingCol > 0 && !pendingColDate) {
+        onToast('Please pick a Due Collection Date for this collection.', 'error');
+        return;
+      }
+      nextHistory.push({
+        dueAmount: pendingDue,
+        dueDate: pendingDueDate,
+        dueCollection: pendingCol,
+        dueCollectionDate: pendingColDate,
+      });
+    }
+
+    const pendingTag = customTagInput.trim();
+    const rawTags =
+      pendingTag && !isAutoProprietorCategoryTag(pendingTag) ? [...tags, pendingTag] : tags;
+
     const cleanedMobile = mobileRaw.replace(/[\s\-()]/g, '');
-    const cleanedTags = normalizeProprietorCustomTags(tags);
+    const cleanedTags = normalizeProprietorCustomTags(rawTags);
     onSaveProprietor(
       {
         name: trimmedName,
@@ -257,7 +284,7 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
         address: trimmedAddress,
         mobile: cleanedMobile,
         ...(cleanedTags.length > 0 ? { tags: cleanedTags } : {}),
-        dueHistory: dueHistory.slice(),
+        dueHistory: nextHistory,
       },
       editIndex
     );
