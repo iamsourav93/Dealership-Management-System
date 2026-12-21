@@ -64,7 +64,7 @@ export interface ProprietorAutoCategory {
   label: string;
   tone: ProprietorTagTone;
   days: number;
-  basis: 'open' | 'settled' | 'vip' | 'new-shop';
+  basis: 'overdue' | 'regular' | 'vip' | 'slow' | 'risk' | 'open' | 'settled' | 'new-shop';
 }
 
 export interface Proprietor {

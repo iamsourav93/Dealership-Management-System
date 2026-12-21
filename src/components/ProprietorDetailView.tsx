@@ -482,11 +482,17 @@ export const ProprietorDetailView: React.FC<ProprietorDetailViewProps> = ({
                 {tags.map((tag) => {
                   const matchedAuto = effectiveTags.autoCategories.find((c) => c.label === tag);
                   const autoTitle = matchedAuto
-                    ? matchedAuto.basis === 'new-shop'
-                      ? 'স্বয়ংক্রিয় ক্যাটাগরি (প্রথমবার বাকিতে মালামাল গ্রহণ)'
-                      : matchedAuto.basis === 'vip'
-                        ? `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিনে ≥৳১০,০০০ পূর্ণ পরিশোধ)`
-                        : `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিন)`
+                    ? matchedAuto.basis === 'overdue'
+                      ? `স্বয়ংক্রিয় ক্যাটাগরি (Last Due Date থেকে ${matchedAuto.days} দিন বকেয়া — ৪৫ দিনের মধ্যে পরিশোধযোগ্য)`
+                      : matchedAuto.basis === 'regular'
+                        ? `স্বয়ংক্রিয় ক্যাটাগরি (Due 0 ও ${matchedAuto.days} দিনে পরিশোধ)`
+                        : matchedAuto.basis === 'vip'
+                          ? `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিনে ≥৳২০,০০০ পরিশোধ)`
+                          : matchedAuto.basis === 'slow'
+                            ? `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিনে আংশিক একাধিক কিস্তিতে পরিশোধ)`
+                            : matchedAuto.basis === 'risk'
+                              ? `স্বয়ংক্রিয় ক্যাটাগরি (Last Due Date থেকে ${matchedAuto.days} দিন — ৪৫+ দিন অপরিশোধিত)`
+                              : `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিন)`
                     : undefined;
                   return (
                     <span

@@ -558,13 +558,17 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
                           </span>
                           <span className="prop-auto-cat-days">
                             (
-                            {cat.basis === 'new-shop'
-                              ? 'প্রথম বাকি ক্রয়'
-                              : cat.basis === 'vip'
-                                ? `${cat.days} দিনে ৳১০,০০০+ পূর্ণ পরিশোধ`
-                                : `${cat.days} দিন — ${
-                                    cat.basis === 'open' ? 'বকেয়া বয়স' : 'সর্বোচ্চ পরিশোধ সময়'
-                                  }`}
+                            {cat.basis === 'overdue'
+                              ? `Last Due Date থেকে ${cat.days} দিন — ৪৫ দিনের মধ্যে পরিশোধযোগ্য`
+                              : cat.basis === 'regular'
+                                ? `Due 0 · ${cat.days} দিনে পরিশোধ`
+                                : cat.basis === 'vip'
+                                  ? `${cat.days} দিনে ৳২০,০০০+ পরিশোধ`
+                                  : cat.basis === 'slow'
+                                    ? `${cat.days} দিনে আংশিক একাধিক কিস্তিতে পরিশোধ`
+                                    : cat.basis === 'risk'
+                                      ? `Last Due Date থেকে ${cat.days} দিন — পরিশোধ হয়নি`
+                                      : `${cat.days} দিন`}
                             )
                           </span>
                         </React.Fragment>
@@ -576,7 +580,7 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
                     )}
                   </div>
                   <div className="prop-auto-cat-hint">
-                    সর্বোচ্চ ৮ দিন: নিয়মিত পরিশোধকারী · ≤২০ দিন (≥৳১০,০০০ পূর্ণ পরিশোধ): বিশ্বস্ত / VIP · ৩০+ দিন (আংশিক পরিশোধ): ধীর পরিশোধ · ৪৫+ দিন (আংশিক পরিশোধ): ঝুঁকিপূর্ণ · প্রথম বাকি ক্রয়: নতুন দোকান
+                    Over Due: পূর্ববর্তী Due পরিশোধ করে Last Due Date থেকে ৩১–৪৫ দিন বকেয়া · নিয়মিত পরিশোধকারী: Due 0 ও ৮ দিনে পরিশোধ · বিশ্বস্ত (VIP): ২০ দিনে ≥৳২০,০০০ পরিশোধ · ধীর পরিশোধকারী: ৩০ দিনে একাধিক আংশিক পরিশোধ · ঝুঁকিপূর্ণ: ৪৫+ দিন অপরিশোধিত
                   </div>
                 </div>
 
@@ -1057,13 +1061,17 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
                             {pTags.map((tag) => {
                               const matchedAuto = autoCategories.find((c) => c.label === tag);
                               const titleText = matchedAuto
-                                ? matchedAuto.basis === 'new-shop'
-                                  ? 'স্বয়ংক্রিয় ক্যাটাগরি (প্রথমবার বাকিতে মালামাল গ্রহণ) · ফিল্টার করতে ক্লিক করুন'
-                                  : matchedAuto.basis === 'vip'
-                                    ? `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিনে ≥৳১০,০০০ পূর্ণ পরিশোধ) · ফিল্টার করতে ক্লিক করুন`
-                                    : `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিন — ${
-                                        matchedAuto.basis === 'open' ? 'বকেয়া বয়স' : 'সর্বোচ্চ পরিশোধ'
-                                      }) · ফিল্টার করতে ক্লিক করুন`
+                                ? matchedAuto.basis === 'overdue'
+                                  ? `স্বয়ংক্রিয় ক্যাটাগরি (Last Due Date থেকে ${matchedAuto.days} দিন বকেয়া — ৪৫ দিনের মধ্যে পরিশোধযোগ্য) · ফিল্টার করতে ক্লিক করুন`
+                                  : matchedAuto.basis === 'regular'
+                                    ? `স্বয়ংক্রিয় ক্যাটাগরি (Due 0 ও ${matchedAuto.days} দিনে পরিশোধ) · ফিল্টার করতে ক্লিক করুন`
+                                    : matchedAuto.basis === 'vip'
+                                      ? `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিনে ≥৳২০,০০০ পরিশোধ) · ফিল্টার করতে ক্লিক করুন`
+                                      : matchedAuto.basis === 'slow'
+                                        ? `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিনে আংশিক একাধিক কিস্তিতে পরিশোধ) · ফিল্টার করতে ক্লিক করুন`
+                                        : matchedAuto.basis === 'risk'
+                                          ? `স্বয়ংক্রিয় ক্যাটাগরি (Last Due Date থেকে ${matchedAuto.days} দিন — ৪৫+ দিন অপরিশোধিত) · ফিল্টার করতে ক্লিক করুন`
+                                          : `স্বয়ংক্রিয় ক্যাটাগরি (${matchedAuto.days} দিন) · ফিল্টার করতে ক্লিক করুন`
                                 : `Filter by "${tag}"`;
                               return (
                                 <button

@@ -88,20 +88,24 @@ export function loadLedgerData(): LedgerRow[] {
 
 export const AUTO_PROPRIETOR_CATEGORIES: ProprietorTagPreset[] = [
   { label: 'নিয়মিত পরিশোধকারী', tone: 'good' },
-  { label: 'বিশ্বস্ত / VIP', tone: 'vip' },
-  { label: 'ধীর পরিশোধ', tone: 'watch' },
-  { label: 'ঝুঁকিপূর্ণ', tone: 'risk' },
-  { label: 'নতুন দোকান', tone: 'neutral' },
+  { label: 'বিশ্বস্ত (VIP)', tone: 'vip' },
+  { label: 'ধীর পরিশোধকারী', tone: 'watch' },
+  { label: 'Over Due', tone: 'risk' },
+  { label: 'ঝুঁকিপূর্ণ', tone: 'high-risk' },
 ];
 
 export const PROPRIETOR_TAG_PRESETS: ProprietorTagPreset[] = [];
 
 const AUTO_CATEGORY_LABELS_LOWER = new Set([
   'নিয়মিত পরিশোধকারী',
+  'ধীর পরিশোধকারী',
   'ধীর পরিশোধ',
+  'over due',
+  'overdue',
   'ঝুঁকিপূর্ণ',
   'উচ্চ ঝুঁকিপূর্ণ',
   'uccho ঝুঁকিপূর্ণ',
+  'বিশ্বস্ত (vip)',
   'বিশ্বস্ত / vip',
   'নতুন দোকান',
 ]);
@@ -136,14 +140,16 @@ export function normalizeProprietorCustomTags(rawTags: unknown): string[] {
 }
 
 export function getProprietorTagTone(tag: string): ProprietorTagTone {
-  const trimmed = (tag || '').trim();
-  const autoPreset = AUTO_PROPRIETOR_CATEGORIES.find((p) => p.label === trimmed);
+  const trimmed = (tag || '').normalize('NFC').trim();
+  const autoPreset = AUTO_PROPRIETOR_CATEGORIES.find(
+    (p) => p.label.normalize('NFC').toLowerCase() === trimmed.toLowerCase()
+  );
   if (autoPreset) return autoPreset.tone;
   const preset = PROPRIETOR_TAG_PRESETS.find((p) => p.label === trimmed);
   if (preset) return preset.tone;
   const lower = trimmed.toLowerCase();
-  if (/উচ্চ\s*ঝুঁকি|uccho\s*ঝুঁকি|high[\s-]*risk/.test(lower)) return 'high-risk';
-  if (/ঝুঁকি|risk|বকেয়া|overdue|bad|defaulter/.test(lower)) return 'risk';
+  if (/উচ্চ\s*ঝুঁকি|uccho\s*ঝুঁকি|high[\s-]*risk|ঝুঁকি/.test(lower)) return 'high-risk';
+  if (/over\s*due|risk|বকেয়া|bad|defaulter/.test(lower)) return 'risk';
   if (/নিয়মিত|regular|ভালো|good|prompt|on-time/.test(lower)) return 'good';
   if (/ধীর|slow|watch|delayed|late/.test(lower)) return 'watch';
   if (/vip|বিশ্বস্ত|trusted|priority|prime/.test(lower)) return 'vip';
@@ -973,124 +979,168 @@ export function computeProprietorFifoDueStats(
 
 export function classifyProprietorDays(days: number): { label: string; tone: ProprietorTagTone } {
   if (days <= 8) return { label: 'নিয়মিত পরিশোধকারী', tone: 'good' };
-  if (days <= 45) return { label: 'ধীর পরিশোধ', tone: 'watch' };
-  return { label: 'ঝুঁকিপূর্ণ', tone: 'risk' };
+  if (days <= 30) return { label: 'ধীর পরিশোধকারী', tone: 'watch' };
+  if (days <= 45) return { label: 'Over Due', tone: 'risk' };
+  return { label: 'ঝুঁকিপূর্ণ', tone: 'high-risk' };
 }
 
 export function getProprietorAutoCategories(
   p: Pick<Proprietor, 'dueHistory'>,
   today = new Date()
 ): ProprietorAutoCategory[] {
-  const stats = computeProprietorFifoDueStats(p.dueHistory, today);
-  const {
-    settledMaxDays,
-    maxOpenDays,
-    totalDue,
-    totalCollection,
-    netDue,
-    dueEntryCount,
-    hasPartialSettlement,
-    clearedVipDue,
-    clearedVipDays,
-    hasOnlySameDayPayment,
-  } = stats;
+  const history = Array.isArray(p.dueHistory) ? p.dueHistory : [];
+  if (history.length === 0) return [];
+
+  const dues: Array<{ amount: number; dateMs: number | null; seq: number }> = [];
+  const cols: Array<{ amount: number; dateMs: number | null; seq: number }> = [];
+  let totalDue = 0;
+  let totalCollection = 0;
+
+  history.forEach((h, idx) => {
+    const dueAmt = +(h.dueAmount || 0);
+    const colAmt = +(h.dueCollection || 0);
+    if (dueAmt > 0) {
+      totalDue += dueAmt;
+      const d = parseDisplayDate(h.dueDate);
+      dues.push({ amount: dueAmt, dateMs: d ? toUtcDayMs(d) : null, seq: idx });
+    }
+    if (colAmt > 0) {
+      totalCollection += colAmt;
+      const cd = parseDisplayDate(h.dueCollectionDate);
+      cols.push({ amount: colAmt, dateMs: cd ? toUtcDayMs(cd) : null, seq: idx });
+    }
+  });
 
   if (totalDue <= 0 && totalCollection <= 0) return [];
 
+  const sortByDate = (
+    a: { dateMs: number | null; seq: number },
+    b: { dateMs: number | null; seq: number }
+  ) => {
+    if (a.dateMs !== null && b.dateMs !== null && a.dateMs !== b.dateMs) {
+      return a.dateMs - b.dateMs;
+    }
+    if (a.dateMs !== null && b.dateMs === null) return -1;
+    if (a.dateMs === null && b.dateMs !== null) return 1;
+    return a.seq - b.seq;
+  };
+
+  dues.sort(sortByDate);
+  cols.sort(sortByDate);
+
+  const netDue = Math.abs(totalDue - totalCollection) < 1e-6 ? 0 : totalDue - totalCollection;
+  const todayStart = toUtcDayMs(today);
+
+  // Identify Last Due Date (latest dated due entry, or last entry if all undated)
+  const lastDueEntry = dues.length > 0 ? dues[dues.length - 1] : null;
+  const lastDueDateMs = lastDueEntry ? lastDueEntry.dateMs : null;
+  if (lastDueDateMs === null) return [];
+
+  const daysSinceLastDue = Math.max(0, Math.floor((todayStart - lastDueDateMs) / DAY_MS));
+
+  // Separate dues strictly before Last Due Date (previous due) from dues on Last Due Date
+  const prevDueTotal = dues
+    .filter((d) => d.dateMs !== null && d.dateMs < lastDueDateMs)
+    .reduce((s, d) => s + d.amount, 0);
+  const lastDueTotal = dues
+    .filter((d) => d.dateMs !== null && d.dateMs === lastDueDateMs)
+    .reduce((s, d) => s + d.amount, 0);
+
+  // FIFO allocation of collections: previous dues first, then excess applied to the Last Due cycle
+  let prevDueRemaining = prevDueTotal;
+  const lastCyclePayments: Array<{ amount: number; daysFromLastDue: number }> = [];
+  let latestLastCyclePayDay: number | null = null;
+  let paidWithin20Days = 0;
+  let vipThresholdDay: number | null = null;
+  let installmentsWithin30Days = 0;
+  let latestSlowPayDay = 0;
+
+  cols.forEach((c) => {
+    let rem = c.amount;
+    if (prevDueRemaining > 1e-6) {
+      const usedForPrev = Math.min(prevDueRemaining, rem);
+      prevDueRemaining -= usedForPrev;
+      rem -= usedForPrev;
+    }
+    if (rem > 1e-6 && c.dateMs !== null) {
+      const daysFromLastDue = Math.max(0, Math.round((c.dateMs - lastDueDateMs) / DAY_MS));
+      lastCyclePayments.push({ amount: rem, daysFromLastDue });
+      if (latestLastCyclePayDay === null || daysFromLastDue > latestLastCyclePayDay) {
+        latestLastCyclePayDay = daysFromLastDue;
+      }
+      if (c.dateMs >= lastDueDateMs && daysFromLastDue <= 20) {
+        paidWithin20Days += rem;
+        if (vipThresholdDay === null && paidWithin20Days >= 20000 - 1e-6) {
+          vipThresholdDay = daysFromLastDue;
+        }
+      }
+      if (c.dateMs >= lastDueDateMs && daysFromLastDue <= 30) {
+        installmentsWithin30Days += 1;
+        if (daysFromLastDue > latestSlowPayDay) {
+          latestSlowPayDay = daysFromLastDue;
+        }
+      }
+    }
+  });
+
+  const prevDueCleared = prevDueTotal <= 1e-6 || prevDueRemaining <= 1e-6;
+  const lastDueCleared = prevDueCleared && netDue <= 0 && lastDueTotal > 0;
+
   const categories: ProprietorAutoCategory[] = [];
 
-  // 1. নতুন দোকান: প্রথমবার বাকিতে মালামাল গ্রহণ করেছে (এখনো পরিশোধ শুরু হয়নি, বা শুধু প্রথম দিনেই নগদ ডাউন-পেমেন্ট সহ বাকি)
+  // ২। নিয়মিত পরিশোধকারী: যাদের Due "0" এবং পূর্ববর্তী Due পরিশোধের পর Last Due Date থেকে ৮ দিনের মধ্যে পরিশোধকারী
   if (
-    dueEntryCount === 1 &&
-    netDue > 0 &&
-    (totalCollection <= 0 || (hasOnlySameDayPayment && (maxOpenDays === null || maxOpenDays <= 30)))
-  ) {
-    categories.push({
-      label: 'নতুন দোকান',
-      tone: 'neutral',
-      days: maxOpenDays ?? 0,
-      basis: 'new-shop',
-    });
-    return categories;
-  }
-
-  let effectiveDays: number | null = null;
-  let basis: 'open' | 'settled' = 'settled';
-  if (maxOpenDays !== null && settledMaxDays !== null) {
-    if (maxOpenDays >= settledMaxDays) {
-      effectiveDays = maxOpenDays;
-      basis = 'open';
-    } else {
-      effectiveDays = settledMaxDays;
-      basis = 'settled';
-    }
-  } else if (maxOpenDays !== null) {
-    effectiveDays = maxOpenDays;
-    basis = 'open';
-  } else if (settledMaxDays !== null) {
-    effectiveDays = settledMaxDays;
-    basis = 'settled';
-  }
-
-  // 2. নিয়মিত পরিশোধকারী: সর্বোচ্চ ৮ দিনের মধ্যে পরিশোধ
-  if (
+    lastDueCleared &&
     totalCollection > 0 &&
-    settledMaxDays !== null &&
-    settledMaxDays <= 8 &&
-    (maxOpenDays === null || maxOpenDays <= 8) &&
-    !(dueEntryCount === 1 && hasOnlySameDayPayment)
+    latestLastCyclePayDay !== null &&
+    latestLastCyclePayDay <= 8
   ) {
     categories.push({
       label: 'নিয়মিত পরিশোধকারী',
       tone: 'good',
-      days: effectiveDays ?? settledMaxDays,
-      basis,
+      days: latestLastCyclePayDay,
+      basis: 'regular',
     });
   }
 
-  // 3. বিশ্বস্ত / VIP: ২০ দিনের মধ্যে সম্পূর্ণ বকেয়া পরিশোধ এবং ন্যূনতম ১০,০০০ টাকার পণ্য গ্রহণ
-  const currentClearedVip =
-    totalDue >= 10000 &&
-    totalCollection >= totalDue &&
-    netDue <= 0 &&
-    settledMaxDays !== null &&
-    settledMaxDays <= 20;
-  const retainedPriorVip =
-    clearedVipDue &&
-    netDue > 0 &&
-    (maxOpenDays === null || maxOpenDays <= 20) &&
-    (settledMaxDays === null || settledMaxDays <= 20);
-
-  if (currentClearedVip || retainedPriorVip) {
+  // ৩। বিশ্বস্ত (VIP): পূর্ববর্তী Due পরিশোধের পর Last Due Date থেকে ২০ দিনের মধ্যে কমপক্ষে ২০,০০০/- বা ততোধিক টাকা পরিশোধকারী
+  if (prevDueCleared && paidWithin20Days >= 20000 - 1e-6) {
     categories.push({
-      label: 'বিশ্বস্ত / VIP',
+      label: 'বিশ্বস্ত (VIP)',
       tone: 'vip',
-      days: currentClearedVip ? (settledMaxDays as number) : (clearedVipDays ?? 0),
+      days: vipThresholdDay ?? 0,
       basis: 'vip',
     });
   }
 
-  // 4 & 5. ঝুঁকিপূর্ণ (৪৫+ দিন) এবং ধীর পরিশোধ (৩০+ দিন) — আংশিক পরিশোধসহ
-  const hasPartialDuePayment =
-    totalCollection > 0 && (netDue > 0 || hasPartialSettlement);
-  const isRepeatUnpaidOverdue = dueEntryCount > 1 && totalCollection <= 0 && netDue > 0;
+  // ৪। ধীর পরিশোধকারী: পূর্ববর্তী Due পরিশোধের পর Last Due Date থেকে ৩০ দিনের মধ্যে আংশিকভাবে একাধিকবারে পরিশোধকারী
+  if (prevDueCleared && installmentsWithin30Days >= 2) {
+    categories.push({
+      label: 'ধীর পরিশোধকারী',
+      tone: 'watch',
+      days: latestSlowPayDay,
+      basis: 'slow',
+    });
+  }
 
-  if (effectiveDays !== null && (hasPartialDuePayment || isRepeatUnpaidOverdue)) {
-    if (effectiveDays > 45) {
-      categories.push({
-        label: 'ঝুঁকিপূর্ণ',
-        tone: 'risk',
-        days: effectiveDays,
-        basis,
-      });
-    } else if (effectiveDays > 30) {
-      categories.push({
-        label: 'ধীর পরিশোধ',
-        tone: 'watch',
-        days: effectiveDays,
-        basis,
-      });
-    }
+  // ১। Over Due: পূর্ববর্তী Due পরিশোধ করে Last Due Date থেকে ৩০ দিনের অধিক সময়ের Due, যা ৪৫ দিনের মধ্যে পরিশোধযোগ্য
+  if (prevDueCleared && netDue > 0 && daysSinceLastDue > 30 && daysSinceLastDue <= 45) {
+    categories.push({
+      label: 'Over Due',
+      tone: 'risk',
+      days: daysSinceLastDue,
+      basis: 'overdue',
+    });
+  }
+
+  // ৫। ঝুঁকিপূর্ণ: পূর্ববর্তী Due পরিশোধ না করে Last Due Date থেকে ৪৫ দিনের মধ্যেও যে প্রোপ্রিয়েটর Due পরিশোধ করেনি
+  if (netDue > 0 && daysSinceLastDue > 45) {
+    categories.push({
+      label: 'ঝুঁকিপূর্ণ',
+      tone: 'high-risk',
+      days: daysSinceLastDue,
+      basis: 'risk',
+    });
   }
 
   return categories;
