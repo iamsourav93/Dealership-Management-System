@@ -43,41 +43,79 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <nav className="rail">
       <div className="rail-brand">
         <div className="rail-mark">
-          <svg viewBox="0 0 40 40" width="100%" height="100%">
+          <svg viewBox="0 0 56 56" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-label="Ratna Traders logo">
             <defs>
-              <linearGradient id="ratnaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#3A82A8" />
-                <stop offset="100%" stopColor="#1E4C68" />
+              <linearGradient id="rtCrestBg" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#14312F" />
+                <stop offset="60%" stopColor="#0C1F20" />
+                <stop offset="100%" stopColor="#081214" />
+              </linearGradient>
+              <linearGradient id="rtCrestBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#5EEAD4" />
+                <stop offset="48%" stopColor="#14B8A6" />
+                <stop offset="100%" stopColor="#E6C97E" />
+              </linearGradient>
+              <linearGradient id="rtGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#F5DEA0" />
+                <stop offset="100%" stopColor="#CFA652" />
+              </linearGradient>
+              <linearGradient id="rtTealT" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#5EEAD4" />
+                <stop offset="100%" stopColor="#14B8A6" />
               </linearGradient>
             </defs>
-            <rect x="0" y="0" width="40" height="40" rx="10" fill="url(#ratnaGrad)" />
-            <circle cx="20" cy="20" r="14.5" fill="none" stroke="#B8860B" strokeWidth="1.1" opacity="0.85" />
-            <circle cx="20" cy="20" r="11.5" fill="none" stroke="#FFFFFF" strokeWidth="0.6" opacity="0.25" />
-            <text
-              x="14.5"
-              y="26.5"
-              textAnchor="middle"
-              fontFamily="Spectral, serif"
-              fontStyle="italic"
-              fontWeight="600"
-              fontSize="15.5"
-              fill="#FFFFFF"
-            >
-              R
-            </text>
-            <text
-              x="25.5"
-              y="26.5"
-              textAnchor="middle"
-              fontFamily="Spectral, serif"
-              fontStyle="italic"
-              fontWeight="600"
-              fontSize="15.5"
-              fill="#E9C673"
-            >
-              T
-            </text>
-            <circle cx="29" cy="12" r="1.6" fill="#B8860B" />
+            <polygon
+              points="28,2.5 50,15.2 50,40.8 28,53.5 6,40.8 6,15.2"
+              fill="url(#rtCrestBg)"
+              stroke="url(#rtCrestBorder)"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points="28,6.8 46.2,17.3 46.2,38.7 28,49.2 9.8,38.7 9.8,17.3"
+              fill="none"
+              stroke="#5EEAD4"
+              strokeOpacity="0.18"
+              strokeWidth="1"
+              strokeLinejoin="round"
+            />
+            <polygon
+              points="28,10.2 31.2,13.6 28,17 24.8,13.6"
+              fill="url(#rtGold)"
+            />
+            <path
+              d="M15.2 35.8 V21.2 H21.2 C24.1 21.2 25.8 22.8 25.8 25.1 C25.8 27.4 24.1 28.9 21.2 28.9 H15.8"
+              fill="none"
+              stroke="#F8FAFC"
+              strokeWidth="3.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M21.4 28.9 L25.8 35.8"
+              fill="none"
+              stroke="#F8FAFC"
+              strokeWidth="3.4"
+              strokeLinecap="round"
+            />
+            <path
+              d="M30.8 21.2 H40.8 M35.8 21.2 V35.8"
+              fill="none"
+              stroke="url(#rtTealT)"
+              strokeWidth="3.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <line
+              x1="20"
+              y1="41.4"
+              x2="36"
+              y2="41.4"
+              stroke="url(#rtGold)"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeOpacity="0.88"
+            />
           </svg>
         </div>
         <div>

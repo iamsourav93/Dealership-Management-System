@@ -13,6 +13,7 @@ import { PaginationBar } from './PaginationBar';
 
 interface DailyEntryViewProps {
   appMode: AppMode;
+  todayDisplayLabel: string;
   rows: LedgerRow[];
   computed: ComputedLedgerRow[];
   openingCash: number;
@@ -56,6 +57,7 @@ const EMPTY_FORM: EntryFormState = {
 
 export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
   appMode,
+  todayDisplayLabel,
   rows,
   computed,
   openingCash,
@@ -243,6 +245,7 @@ export const DailyEntryView: React.FC<DailyEntryViewProps> = ({
       <div className="topbar">
         <div>
           <div className="topbar-title">Daily Entry</div>
+          <div className="topbar-date">{todayDisplayLabel}</div>
         </div>
       </div>
 

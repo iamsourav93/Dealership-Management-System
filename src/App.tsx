@@ -1171,6 +1171,7 @@ export default function App() {
         {currentView === 'entry' && (
           <DailyEntryView
             appMode={appMode}
+            todayDisplayLabel={todayDisplayLabel}
             rows={rows}
             computed={computed}
             openingCash={openingCash}
@@ -1191,6 +1192,7 @@ export default function App() {
 
         {currentView === 'report' && (
           <FullLedgerView
+            todayDisplayLabel={todayDisplayLabel}
             computed={computed}
             openingCash={openingCash}
             investorFunds={investorFunds}
@@ -1200,6 +1202,7 @@ export default function App() {
         {currentView === 'proprietors' && (
           <DueProprietorsView
             appMode={appMode}
+            todayDisplayLabel={todayDisplayLabel}
             computed={computed}
             proprietors={proprietors}
             onSaveProprietor={handleSaveProprietor}

@@ -720,7 +720,7 @@ export const ProprietorDetailView: React.FC<ProprietorDetailViewProps> = ({
                       y={t.y + 4}
                       textAnchor="end"
                       fontSize="10"
-                      fontFamily="JetBrains Mono, monospace"
+                      fontFamily="IBM Plex Mono, monospace"
                       fill="var(--text-faint)"
                     >
                       ৳{t.val.toLocaleString('en-IN')}
@@ -772,7 +772,7 @@ export const ProprietorDetailView: React.FC<ProprietorDetailViewProps> = ({
                           y={balanceChart.height - 10}
                           textAnchor="middle"
                           fontSize="9.5"
-                          fontFamily="JetBrains Mono, monospace"
+                          fontFamily="IBM Plex Mono, monospace"
                           fill="var(--text-faint)"
                         >
                           {p.ev.date !== '—' ? p.ev.date.split('/').slice(0, 2).join('/') : '—'}

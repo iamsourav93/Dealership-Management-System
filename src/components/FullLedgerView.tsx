@@ -10,12 +10,14 @@ import {
 } from '../utils/ledger';
 
 interface FullLedgerViewProps {
+  todayDisplayLabel: string;
   computed: ComputedLedgerRow[];
   openingCash: number;
   investorFunds: InvestorFundEntry[];
 }
 
 export const FullLedgerView: React.FC<FullLedgerViewProps> = ({
+  todayDisplayLabel,
   computed,
   openingCash,
   investorFunds,
@@ -59,6 +61,7 @@ export const FullLedgerView: React.FC<FullLedgerViewProps> = ({
       <div className="topbar">
         <div>
           <div className="topbar-title">Full Ledger</div>
+          <div className="topbar-date">{todayDisplayLabel}</div>
         </div>
         <div className="topbar-actions">
           <button className="btn btn-outline" onClick={() => setTimeout(() => window.print(), 100)}>

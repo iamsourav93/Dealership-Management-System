@@ -887,7 +887,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     x={cx}
                     y={cy - 3}
                     textAnchor="middle"
-                    fontFamily="'JetBrains Mono', monospace"
+                    fontFamily="'IBM Plex Mono', monospace"
                     fontSize="13"
                     fontWeight="700"
                     fill="var(--text)"
@@ -898,7 +898,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     x={cx}
                     y={cy + 13}
                     textAnchor="middle"
-                    fontFamily="'Inter', sans-serif"
+                    fontFamily="'DM Sans', sans-serif"
                     fontSize="9"
                     fill="var(--text-faint)"
                   >

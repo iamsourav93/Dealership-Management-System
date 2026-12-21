@@ -108,9 +108,9 @@ export default defineConfig(() => {
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       min-height: 100vh;
-      background: #141517;
-      color: #f3f4f6;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: #090e12;
+      color: #ecf2f6;
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -121,9 +121,9 @@ export default defineConfig(() => {
       max-width: 560px;
     }
     .heading {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 500;
-      color: #9ca3af;
+      color: #94a3b8;
       margin-bottom: 14px;
     }
     .list {
@@ -133,8 +133,8 @@ export default defineConfig(() => {
       margin-bottom: 14px;
     }
     .card {
-      background: #1d1e22;
-      border: 1px solid #2b2d33;
+      background: #11181f;
+      border: 1px solid #1f2a33;
       border-radius: 12px;
       padding: 14px 16px;
       display: flex;
@@ -147,8 +147,8 @@ export default defineConfig(() => {
       transition: border-color 0.15s ease, background 0.15s ease;
     }
     .card:hover {
-      border-color: #3b3e47;
-      background: #222429;
+      border-color: #0f766e;
+      background: #151f27;
     }
     .card-left {
       display: flex;
@@ -160,13 +160,13 @@ export default defineConfig(() => {
       width: 38px;
       height: 38px;
       border-radius: 9px;
-      background: rgba(245, 158, 11, 0.1);
-      border: 1px solid rgba(245, 158, 11, 0.18);
+      background: rgba(20, 184, 166, 0.12);
+      border: 1px solid rgba(45, 212, 191, 0.28);
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
-      color: #f59e0b;
+      color: #2dd4bf;
     }
     .icon-box svg {
       width: 19px;

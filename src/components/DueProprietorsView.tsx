@@ -27,6 +27,7 @@ import { PaginationBar } from './PaginationBar';
 
 interface DueProprietorsViewProps {
   appMode: AppMode;
+  todayDisplayLabel: string;
   computed: ComputedLedgerRow[];
   proprietors: Proprietor[];
   onSaveProprietor: (entry: Proprietor, editIndex: number) => void;
@@ -38,6 +39,7 @@ interface DueProprietorsViewProps {
 
 export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
   appMode,
+  todayDisplayLabel,
   computed,
   proprietors,
   onSaveProprietor,
@@ -433,6 +435,7 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
       <div className="topbar">
         <div>
           <div className="topbar-title">Due Proprietors</div>
+          <div className="topbar-date">{todayDisplayLabel}</div>
         </div>
         <div className="topbar-actions">
           <button className="btn btn-outline" onClick={handlePrint}>
