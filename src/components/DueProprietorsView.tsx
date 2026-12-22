@@ -576,6 +576,16 @@ export const DueProprietorsView: React.FC<DueProprietorsViewProps> = ({
                           </span>
                         </React.Fragment>
                       ))
+                    ) : dueHistory.length > 0 ? (
+                      <span className="prop-tag-empty">
+                        {formTotalDue - formTotalCol <= 0
+                          ? !formLastDueDate
+                            ? 'কোনো বৈধ Due Date নেই — তারিখ দিলে ট্যাগ নির্ধারিত হবে'
+                            : 'Due 0 — কিন্তু Last Due Date থেকে ৮ দিনের মধ্যে পরিশোধের তারিখ মেলেনি (বা Collection Date নেই)'
+                          : formLastDueObj
+                            ? `বর্তমান Due রয়েছে — Last Due Date (${formLastDueDate}) থেকে এখনও ৩০ দিন অতিক্রম হয়নি`
+                            : 'কোনো বৈধ Due Date নেই — তারিখ দিলে ট্যাগ নির্ধারিত হবে'}
+                      </span>
                     ) : (
                       <span className="prop-tag-empty">
                         লেনদেন যোগ করলে নিয়ম অনুযায়ী স্বয়ংক্রিয়ভাবে নির্ধারিত হবে

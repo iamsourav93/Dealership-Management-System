@@ -628,27 +628,50 @@ export function numClass(n: number): string {
   return n < 0 ? 'neg' : n > 0 ? 'pos' : '';
 }
 
+const BENGALI_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+
+function toAsciiDigits(str: string): string {
+  return str.replace(/[০-৯]/g, (ch) => String(BENGALI_DIGITS.indexOf(ch)));
+}
+
 export function parseDisplayDate(displayDate?: string): Date | null {
   if (!displayDate) return null;
-  const trimmed = displayDate.trim();
+  const trimmed = toAsciiDigits(displayDate).trim();
   if (!trimmed) return null;
-  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) {
-    const [y, m, d] = trimmed.split('-').map(Number);
+  if (/^\d{4}\s*[\/.\-]\s*\d{1,2}\s*[\/.\-]\s*\d{1,2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split(/\s*[\/.\-]\s*/).map(Number);
+    if (!d || !m || !y || m < 1 || m > 12 || d < 1 || d > 31) return null;
     const dt = new Date(y, m - 1, d);
-    return Number.isNaN(dt.getTime()) ? null : dt;
+    if (
+      Number.isNaN(dt.getTime()) ||
+      dt.getFullYear() !== y ||
+      dt.getMonth() !== m - 1 ||
+      dt.getDate() !== d
+    ) {
+      return null;
+    }
+    return dt;
   }
-  const parts = trimmed.split(/[\/\-]/);
+  const parts = trimmed.split(/\s*[\/.\-]\s*/);
   if (parts.length !== 3) return null;
   const [dRaw, mRaw, yRaw] = parts;
   const d = Number(dRaw);
   const m = Number(mRaw);
   let y = Number(yRaw);
-  if (!d || !m || Number.isNaN(y)) return null;
+  if (!d || !m || Number.isNaN(y) || m < 1 || m > 12 || d < 1 || d > 31) return null;
   if (yRaw.trim().length === 2 || (y >= 0 && y < 100)) {
     y = 2000 + y;
   }
   const dt = new Date(y, m - 1, d);
-  return Number.isNaN(dt.getTime()) ? null : dt;
+  if (
+    Number.isNaN(dt.getTime()) ||
+    dt.getFullYear() !== y ||
+    dt.getMonth() !== m - 1 ||
+    dt.getDate() !== d
+  ) {
+    return null;
+  }
+  return dt;
 }
 
 export function pickerToDisplay(pickerVal: string): string {
@@ -659,12 +682,11 @@ export function pickerToDisplay(pickerVal: string): string {
 
 export function dateToPickerFormat(displayDate: string): string {
   if (!displayDate) return '';
-  const parts = displayDate.split('/');
-  if (parts.length !== 3) return '';
-  let [d, m, y] = parts;
-  if (y.length === 2) y = '20' + y;
-  d = d.padStart(2, '0');
-  m = m.padStart(2, '0');
+  const dt = parseDisplayDate(displayDate);
+  if (!dt) return '';
+  const y = String(dt.getFullYear());
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
@@ -992,28 +1014,40 @@ export function getProprietorAutoCategories(
   if (history.length === 0) return [];
 
   const dues: Array<{ amount: number; dateMs: number | null; seq: number }> = [];
-  const cols: Array<{ amount: number; dateMs: number | null; seq: number }> = [];
+  const cols: Array<{
+    amount: number;
+    dateMs: number | null;
+    sortMs: number | null;
+    seq: number;
+  }> = [];
   let totalDue = 0;
   let totalCollection = 0;
 
   history.forEach((h, idx) => {
     const dueAmt = +(h.dueAmount || 0);
     const colAmt = +(h.dueCollection || 0);
+    const parsedDue = parseDisplayDate(h.dueDate);
+    const dueMs = parsedDue ? toUtcDayMs(parsedDue) : null;
+    const parsedCol = parseDisplayDate(h.dueCollectionDate);
+    const colMs = parsedCol ? toUtcDayMs(parsedCol) : null;
+
     if (dueAmt > 0) {
       totalDue += dueAmt;
-      const d = parseDisplayDate(h.dueDate);
-      dues.push({ amount: dueAmt, dateMs: d ? toUtcDayMs(d) : null, seq: idx });
+      dues.push({ amount: dueAmt, dateMs: dueMs, seq: idx });
     }
     if (colAmt > 0) {
       totalCollection += colAmt;
-      const cd = parseDisplayDate(h.dueCollectionDate);
-      cols.push({ amount: colAmt, dateMs: cd ? toUtcDayMs(cd) : null, seq: idx });
+      // If a legacy collection entry is missing dueCollectionDate, keep it paired with its
+      // own row's dueDate (or before dated payments if that due is also undated) so it never
+      // steals a newer dated collection during FIFO allocation.
+      const fallbackSortMs = dueMs !== null ? dueMs : dueAmt > 0 ? Number.NEGATIVE_INFINITY : null;
+      cols.push({ amount: colAmt, dateMs: colMs, sortMs: colMs ?? fallbackSortMs, seq: idx });
     }
   });
 
   if (totalDue <= 0 && totalCollection <= 0) return [];
 
-  const sortByDate = (
+  const sortDues = (
     a: { dateMs: number | null; seq: number },
     b: { dateMs: number | null; seq: number }
   ) => {
@@ -1025,22 +1059,36 @@ export function getProprietorAutoCategories(
     return a.seq - b.seq;
   };
 
-  dues.sort(sortByDate);
-  cols.sort(sortByDate);
+  const sortCols = (
+    a: { sortMs: number | null; seq: number },
+    b: { sortMs: number | null; seq: number }
+  ) => {
+    if (a.sortMs !== null && b.sortMs !== null && a.sortMs !== b.sortMs) {
+      return a.sortMs - b.sortMs;
+    }
+    if (a.sortMs !== null && b.sortMs === null) return -1;
+    if (a.sortMs === null && b.sortMs !== null) return 1;
+    return a.seq - b.seq;
+  };
 
-  const netDue = Math.abs(totalDue - totalCollection) < 1e-6 ? 0 : totalDue - totalCollection;
+  dues.sort(sortDues);
+  cols.sort(sortCols);
+
+  const EPS = 0.01;
+  const netDue = Math.abs(totalDue - totalCollection) < EPS ? 0 : totalDue - totalCollection;
   const todayStart = toUtcDayMs(today);
 
-  // Identify Last Due Date (latest dated due entry, or last entry if all undated)
-  const lastDueEntry = dues.length > 0 ? dues[dues.length - 1] : null;
+  // Use the latest VALID dated due entry (never let an undated row wipe out all tags)
+  const datedDues = dues.filter((d) => d.dateMs !== null);
+  const lastDueEntry = datedDues.length > 0 ? datedDues[datedDues.length - 1] : null;
   const lastDueDateMs = lastDueEntry ? lastDueEntry.dateMs : null;
   if (lastDueDateMs === null) return [];
 
   const daysSinceLastDue = Math.max(0, Math.floor((todayStart - lastDueDateMs) / DAY_MS));
 
-  // Separate dues strictly before Last Due Date (previous due) from dues on Last Due Date
+  // Any dues strictly before Last Due Date OR undated dues count as previous dues
   const prevDueTotal = dues
-    .filter((d) => d.dateMs !== null && d.dateMs < lastDueDateMs)
+    .filter((d) => d.dateMs === null || d.dateMs < lastDueDateMs)
     .reduce((s, d) => s + d.amount, 0);
   const lastDueTotal = dues
     .filter((d) => d.dateMs !== null && d.dateMs === lastDueDateMs)
@@ -1057,20 +1105,20 @@ export function getProprietorAutoCategories(
 
   cols.forEach((c) => {
     let rem = c.amount;
-    if (prevDueRemaining > 1e-6) {
+    if (prevDueRemaining > EPS) {
       const usedForPrev = Math.min(prevDueRemaining, rem);
       prevDueRemaining -= usedForPrev;
       rem -= usedForPrev;
     }
-    if (rem > 1e-6 && c.dateMs !== null) {
+    if (rem > EPS && c.dateMs !== null) {
       const daysFromLastDue = Math.max(0, Math.round((c.dateMs - lastDueDateMs) / DAY_MS));
       lastCyclePayments.push({ amount: rem, daysFromLastDue });
       if (latestLastCyclePayDay === null || daysFromLastDue > latestLastCyclePayDay) {
         latestLastCyclePayDay = daysFromLastDue;
       }
-      if (c.dateMs >= lastDueDateMs && daysFromLastDue <= 20) {
+      if (daysFromLastDue <= 20) {
         paidWithin20Days += rem;
-        if (vipThresholdDay === null && paidWithin20Days >= 20000 - 1e-6) {
+        if (vipThresholdDay === null && paidWithin20Days >= 20000 - EPS) {
           vipThresholdDay = daysFromLastDue;
         }
       }
@@ -1083,7 +1131,11 @@ export function getProprietorAutoCategories(
     }
   });
 
-  const prevDueCleared = prevDueTotal <= 1e-6 || prevDueRemaining <= 1e-6;
+  // Oldest unpaid due age (FIFO) so old un-cleared dues (>45d) are properly caught as ঝুঁকিপূর্ণ
+  const fifoStats = computeProprietorFifoDueStats(history, today);
+  const oldestUnpaidDays = fifoStats.maxOpenDays;
+
+  const prevDueCleared = prevDueTotal <= EPS || prevDueRemaining <= EPS;
   const lastDueCleared = prevDueCleared && netDue <= 0 && lastDueTotal > 0;
 
   const categories: ProprietorAutoCategory[] = [];
@@ -1104,7 +1156,7 @@ export function getProprietorAutoCategories(
   }
 
   // ৩। বিশ্বস্ত (VIP): পূর্ববর্তী Due পরিশোধের পর Last Due Date থেকে ২০ দিনের মধ্যে কমপক্ষে ২০,০০০/- বা ততোধিক টাকা পরিশোধকারী
-  if (prevDueCleared && paidWithin20Days >= 20000 - 1e-6) {
+  if (prevDueCleared && paidWithin20Days >= 20000 - EPS) {
     categories.push({
       label: 'বিশ্বস্ত (VIP)',
       tone: 'vip',
@@ -1123,8 +1175,14 @@ export function getProprietorAutoCategories(
     });
   }
 
-  // ১। Over Due: পূর্ববর্তী Due পরিশোধ করে Last Due Date থেকে ৩০ দিনের অধিক সময়ের Due, যা ৪৫ দিনের মধ্যে পরিশোধযোগ্য
-  if (prevDueCleared && netDue > 0 && daysSinceLastDue > 30 && daysSinceLastDue <= 45) {
+  // ৫। ঝুঁকিপূর্ণ: পূর্ববর্তী Due পরিশোধ না করে ৪৫ দিনের অধিক বকেয়া, অথবা Last Due Date থেকে ৪৫ দিনের বেশি অপরিশোধিত
+  const isHighRisk =
+    netDue > 0 &&
+    (daysSinceLastDue > 45 ||
+      (!prevDueCleared && oldestUnpaidDays !== null && oldestUnpaidDays > 45));
+
+  // ১। Over Due: Last Due Date থেকে ৩০ দিনের অধিক কিন্তু ৪৫ দিনের মধ্যে বকেয়া (ঝুঁকিপূর্ণ না হলে)
+  if (!isHighRisk && netDue > 0 && daysSinceLastDue > 30 && daysSinceLastDue <= 45) {
     categories.push({
       label: 'Over Due',
       tone: 'risk',
@@ -1133,12 +1191,15 @@ export function getProprietorAutoCategories(
     });
   }
 
-  // ৫। ঝুঁকিপূর্ণ: পূর্ববর্তী Due পরিশোধ না করে Last Due Date থেকে ৪৫ দিনের মধ্যেও যে প্রোপ্রিয়েটর Due পরিশোধ করেনি
-  if (netDue > 0 && daysSinceLastDue > 45) {
+  if (isHighRisk) {
+    const riskDays =
+      !prevDueCleared && oldestUnpaidDays !== null && oldestUnpaidDays > daysSinceLastDue
+        ? oldestUnpaidDays
+        : daysSinceLastDue;
     categories.push({
       label: 'ঝুঁকিপূর্ণ',
       tone: 'high-risk',
-      days: daysSinceLastDue,
+      days: riskDays,
       basis: 'risk',
     });
   }
