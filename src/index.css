@@ -572,6 +572,14 @@ body.dark-mode #dark-mode-toggle .icon-moon { display: block; }
   color-scheme: light;
 }
 body.dark-mode .report-month-picker input[type="month"] { color-scheme: dark; }
+.report-month-picker select:disabled,
+.report-month-picker input[type="month"]:disabled {
+  background: var(--paper-soft); color: var(--text-faint); opacity: 0.55;
+  cursor: not-allowed; box-shadow: none;
+}
+.report-month-picker input[type="month"]:disabled::-webkit-calendar-picker-indicator {
+  cursor: not-allowed; opacity: 0.3; pointer-events: none;
+}
 .report-month-picker input[type="month"]::-webkit-calendar-picker-indicator {
   cursor: pointer; opacity: 0.72;
 }

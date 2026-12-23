@@ -452,11 +452,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                 <select
                   id="report-fy-select"
                   aria-label="অর্থবছর বেছে নিন"
+                  disabled={incomeMode !== 'fy'}
                   value={incomeMode === 'fy' ? String(activeFyStart) : ''}
-                  onFocus={() => setIncomeMode('fy')}
                   onChange={(e) => {
+                    if (incomeMode !== 'fy') return;
                     setSelectedFyStart(Number(e.target.value));
-                    setIncomeMode('fy');
                   }}
                 >
                   {incomeMode === 'month' && (
@@ -490,19 +490,19 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                     id="report-income-month-from"
                     type="month"
                     aria-label="শুরুর মাস"
-                    title="শুরুর মাস বেছে নিন"
+                    title={incomeMode === 'month' ? 'শুরুর মাস বেছে নিন' : 'প্রথমে রেডিও বাটন সিলেক্ট করুন'}
+                    disabled={incomeMode !== 'month'}
                     value={incomeMode === 'month' ? incomeFromMonth : ''}
-                    onFocus={() => setIncomeMode('month')}
                     onClick={(e) => {
-                      setIncomeMode('month');
+                      if (incomeMode !== 'month') return;
                       openMonthPickerSafe(e.currentTarget);
                     }}
                     onChange={(e) => {
+                      if (incomeMode !== 'month') return;
                       const val = e.target.value;
                       if (!val) return;
                       setIncomeFromMonth(val);
                       if (val > incomeToMonth) setIncomeToMonth(val);
-                      setIncomeMode('month');
                     }}
                   />
                   <span className="report-duration-sep">–</span>
@@ -510,19 +510,19 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                     id="report-income-month-to"
                     type="month"
                     aria-label="শেষের মাস"
-                    title="শেষের মাস বেছে নিন"
+                    title={incomeMode === 'month' ? 'শেষের মাস বেছে নিন' : 'প্রথমে রেডিও বাটন সিলেক্ট করুন'}
+                    disabled={incomeMode !== 'month'}
                     value={incomeMode === 'month' ? incomeToMonth : ''}
-                    onFocus={() => setIncomeMode('month')}
                     onClick={(e) => {
-                      setIncomeMode('month');
+                      if (incomeMode !== 'month') return;
                       openMonthPickerSafe(e.currentTarget);
                     }}
                     onChange={(e) => {
+                      if (incomeMode !== 'month') return;
                       const val = e.target.value;
                       if (!val) return;
                       setIncomeToMonth(val);
                       if (val < incomeFromMonth) setIncomeFromMonth(val);
-                      setIncomeMode('month');
                     }}
                   />
                   {incomeMode === 'month' && !isIncomeSingleMonth && (
@@ -547,11 +547,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                 <select
                   id="report-bs-fy-select"
                   aria-label="অর্থবছর বেছে নিন"
+                  disabled={bsMode !== 'fy'}
                   value={bsMode === 'fy' ? String(activeBsFyStart) : ''}
-                  onFocus={() => setBsMode('fy')}
                   onChange={(e) => {
+                    if (bsMode !== 'fy') return;
                     setSelectedBsFyStart(Number(e.target.value));
-                    setBsMode('fy');
                   }}
                 >
                   {bsMode === 'month' && (
@@ -585,19 +585,19 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                     id="report-bs-month-from"
                     type="month"
                     aria-label="শুরুর মাস"
-                    title="শুরুর মাস বেছে নিন"
+                    title={bsMode === 'month' ? 'শুরুর মাস বেছে নিন' : 'প্রথমে রেডিও বাটন সিলেক্ট করুন'}
+                    disabled={bsMode !== 'month'}
                     value={bsMode === 'month' ? bsFromMonth : ''}
-                    onFocus={() => setBsMode('month')}
                     onClick={(e) => {
-                      setBsMode('month');
+                      if (bsMode !== 'month') return;
                       openMonthPickerSafe(e.currentTarget);
                     }}
                     onChange={(e) => {
+                      if (bsMode !== 'month') return;
                       const val = e.target.value;
                       if (!val) return;
                       setBsFromMonth(val);
                       if (val > bsToMonth) setBsToMonth(val);
-                      setBsMode('month');
                     }}
                   />
                   <span className="report-duration-sep">–</span>
@@ -605,19 +605,19 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                     id="report-bs-month-to"
                     type="month"
                     aria-label="শেষের মাস"
-                    title="শেষের মাস বেছে নিন"
+                    title={bsMode === 'month' ? 'শেষের মাস বেছে নিন' : 'প্রথমে রেডিও বাটন সিলেক্ট করুন'}
+                    disabled={bsMode !== 'month'}
                     value={bsMode === 'month' ? bsToMonth : ''}
-                    onFocus={() => setBsMode('month')}
                     onClick={(e) => {
-                      setBsMode('month');
+                      if (bsMode !== 'month') return;
                       openMonthPickerSafe(e.currentTarget);
                     }}
                     onChange={(e) => {
+                      if (bsMode !== 'month') return;
                       const val = e.target.value;
                       if (!val) return;
                       setBsToMonth(val);
                       if (val < bsFromMonth) setBsFromMonth(val);
-                      setBsMode('month');
                     }}
                   />
                   {bsMode === 'month' && !isBsSingleMonth && (
