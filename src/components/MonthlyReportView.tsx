@@ -13,12 +13,23 @@ import {
   getCurrentMonthKey,
   getFiscalYearInfo,
   getFiscalYearStartYear,
+  getMonthKeysInRange,
   MONTH_NAMES_FULL,
   parseDisplayDate,
   sumFiscalYearStatementInputs,
+  sumMonthRangeStatementInputs,
 } from '../utils/ledger';
 
 type StatementTab = 'financial' | 'balancesheet';
+
+function openMonthPickerSafe(el: HTMLInputElement | null): void {
+  if (!el) return;
+  try {
+    (el as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
+  } catch {
+    // browsers without showPicker or blocked gesture fallback to native focus
+  }
+}
 
 function fmtAmountBDT(v: number): string {
   const n = Number(v) || 0;
@@ -102,13 +113,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     return Array.from(fyStarts).sort((a, b) => b - a);
   }, [availableMonths]);
 
-  const allReportMonths = useMemo(() => {
-    const keys = new Set<string>(availableMonths);
-    availableFiscalYears.forEach((fyStart) => {
-      getFiscalYearInfo(fyStart).monthKeys.forEach((mk) => keys.add(mk));
-    });
-    return Array.from(keys).sort().reverse();
-  }, [availableMonths, availableFiscalYears]);
+  const defaultMonthKey = availableMonths[0] || getCurrentMonthKey();
 
   const [selectedFyStart, setSelectedFyStart] = useState<number>(() => availableFiscalYears[0]);
   const activeFyStart = availableFiscalYears.includes(selectedFyStart)
@@ -119,10 +124,18 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   const [incomeMode, setIncomeMode] = useState<'fy' | 'month'>('fy');
   const isIncomeMonthly = incomeMode === 'month';
 
-  const [selectedIncomeMonth, setSelectedIncomeMonth] = useState<string>(() => availableMonths[0]);
-  const activeIncomeMonth = allReportMonths.includes(selectedIncomeMonth)
-    ? selectedIncomeMonth
-    : availableMonths[0];
+  const [incomeFromMonth, setIncomeFromMonth] = useState<string>(defaultMonthKey);
+  const [incomeToMonth, setIncomeToMonth] = useState<string>(defaultMonthKey);
+  const normIncFrom = incomeFromMonth <= incomeToMonth ? incomeFromMonth : incomeToMonth;
+  const normIncTo = incomeFromMonth <= incomeToMonth ? incomeToMonth : incomeFromMonth;
+  const isIncomeSingleMonth = normIncFrom === normIncTo;
+  const incRangeKeys = useMemo(
+    () => getMonthKeysInRange(normIncFrom, normIncTo),
+    [normIncFrom, normIncTo]
+  );
+  const incRangeLabel = isIncomeSingleMonth
+    ? formatMonthKeyLabel(normIncFrom)
+    : `${formatMonthKeyLabel(normIncFrom)} - ${formatMonthKeyLabel(normIncTo)}`;
 
   const defaultInputMonthInFy = useMemo(() => {
     const latestWithData = availableMonths.find((mk) => fyInfo.monthKeys.includes(mk));
@@ -130,10 +143,16 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   }, [availableMonths, fyInfo]);
 
   const [selectedInputMonth, setSelectedInputMonth] = useState<string>(defaultInputMonthInFy);
-  const activeInputMonth = fyInfo.monthKeys.includes(selectedInputMonth)
-    ? selectedInputMonth
-    : defaultInputMonthInFy;
-  const effectiveInputMonth = isIncomeMonthly ? activeIncomeMonth : activeInputMonth;
+  const inputSelectorMonthKeys = isIncomeMonthly ? incRangeKeys : fyInfo.monthKeys;
+  const effectiveInputMonth = isIncomeMonthly
+    ? isIncomeSingleMonth
+      ? normIncFrom
+      : incRangeKeys.includes(selectedInputMonth)
+        ? selectedInputMonth
+        : normIncTo
+    : fyInfo.monthKeys.includes(selectedInputMonth)
+      ? selectedInputMonth
+      : defaultInputMonthInFy;
 
   const [selectedBsFyStart, setSelectedBsFyStart] = useState<number>(() => availableFiscalYears[0]);
   const activeBsFyStart = availableFiscalYears.includes(selectedBsFyStart)
@@ -144,30 +163,41 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   const [bsMode, setBsMode] = useState<'fy' | 'month'>('month');
   const isBsFyMode = bsMode === 'fy';
 
-  const [selectedBsMonth, setSelectedBsMonth] = useState<string>(() => availableMonths[0]);
-  const activeBsMonth = allReportMonths.includes(selectedBsMonth)
-    ? selectedBsMonth
-    : availableMonths[0];
+  const [bsFromMonth, setBsFromMonth] = useState<string>(defaultMonthKey);
+  const [bsToMonth, setBsToMonth] = useState<string>(defaultMonthKey);
+  const normBsFrom = bsFromMonth <= bsToMonth ? bsFromMonth : bsToMonth;
+  const normBsTo = bsFromMonth <= bsToMonth ? bsToMonth : bsFromMonth;
+  const isBsSingleMonth = normBsFrom === normBsTo;
+  const bsRangeKeys = useMemo(
+    () => getMonthKeysInRange(normBsFrom, normBsTo),
+    [normBsFrom, normBsTo]
+  );
+  const [bsStartY, bsStartM] = normBsFrom.split('-').map(Number);
+  const bsStartMonthName = MONTH_NAMES_FULL[(bsStartM || 1) - 1] || '';
 
-  const bsTargetMonthKey = isBsFyMode ? `${bsSelectedFyInfo.endYear}-06` : activeBsMonth;
+  const bsTargetMonthKey = isBsFyMode ? `${bsSelectedFyInfo.endYear}-06` : normBsTo;
   const [bsY, bsM] = bsTargetMonthKey.split('-').map(Number);
   const bsEffectiveFyStart = isBsFyMode ? activeBsFyStart : getFiscalYearStartYear(bsY, bsM);
   const bsFyInfo = useMemo(() => getFiscalYearInfo(bsEffectiveFyStart), [bsEffectiveFyStart]);
   const bsLastDay = new Date(bsY, bsM, 0).getDate();
-  const bsMonthName = MONTH_NAMES_FULL[bsM - 1];
-  const bsFrom = isBsFyMode ? bsSelectedFyInfo.from : new Date(bsY, bsM - 1, 1);
+  const bsMonthName = MONTH_NAMES_FULL[(bsM || 1) - 1] || '';
+  const bsFrom = isBsFyMode ? bsSelectedFyInfo.from : new Date(bsStartY, bsStartM - 1, 1);
   const bsTo = isBsFyMode ? bsSelectedFyInfo.to : new Date(bsY, bsM, 0, 23, 59, 59);
   const asAtLabel = isBsFyMode
     ? `BALANCE SHEET AS AT 30 JUNE ${bsSelectedFyInfo.endYear}`
-    : `BALANCE SHEET AS AT ${bsLastDay} ${bsMonthName.toUpperCase()} ${bsY}`;
+    : isBsSingleMonth
+      ? `BALANCE SHEET AS AT ${bsLastDay} ${bsMonthName.toUpperCase()} ${bsY}`
+      : `BALANCE SHEET AS AT ${bsLastDay} ${bsMonthName.toUpperCase()} ${bsY} (1 ${bsStartMonthName} ${bsStartY} – ${bsLastDay} ${bsMonthName} ${bsY})`;
 
-  // Income & Expenditure Statement period range (Full Fiscal Year OR Selected Month)
-  const [incY, incM] = (isIncomeMonthly ? activeIncomeMonth : `${fyInfo.endYear}-06`)
+  // Income & Expenditure Statement period range (Full Fiscal Year OR Selected Month Duration)
+  const [incStartY, incStartM] = normIncFrom.split('-').map(Number);
+  const [incY, incM] = (isIncomeMonthly ? normIncTo : `${fyInfo.endYear}-06`)
     .split('-')
     .map(Number);
+  const incStartMonthName = MONTH_NAMES_FULL[(incStartM || 1) - 1] || '';
   const incLastDay = new Date(incY, incM, 0).getDate();
-  const incMonthName = MONTH_NAMES_FULL[incM - 1];
-  const incFrom = isIncomeMonthly ? new Date(incY, incM - 1, 1) : fyInfo.from;
+  const incMonthName = MONTH_NAMES_FULL[(incM || 1) - 1] || '';
+  const incFrom = isIncomeMonthly ? new Date(incStartY, incStartM - 1, 1) : fyInfo.from;
   const incTo = isIncomeMonthly ? new Date(incY, incM, 0, 23, 59, 59) : fyInfo.to;
 
   const periodData = computeMonthlyReportData(
@@ -182,6 +212,10 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     displaySlabRows
   );
   const fyManualTotals = sumFiscalYearStatementInputs(statementStore, activeFyStart);
+  const incRangeManualTotals = sumMonthRangeStatementInputs(statementStore, normIncFrom, normIncTo);
+  const showMultiMonthHints = !isIncomeMonthly || !isIncomeSingleMonth;
+  const activePeriodLabel = isIncomeMonthly ? incRangeLabel : fyInfo.label;
+  const activeManualTotals = isIncomeMonthly ? incRangeManualTotals : fyManualTotals;
 
   const savedInputMonth = statementStore.byMonth[effectiveInputMonth] || {};
   const inputMonthValues: MonthlyStatementInputs = {
@@ -189,7 +223,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
     ...savedInputMonth,
   };
 
-  // Balance Sheet data (AS AT selected month end or 30 June of selected FY)
+  // Balance Sheet data (selected FY or selected month duration ending at To month)
   const d = computeMonthlyReportData(
     computed,
     proprietors,
@@ -203,25 +237,27 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   );
 
   const savedBsMonth = statementStore.byMonth[bsTargetMonthKey] || {};
-  const latestFyField = (field: 'cashAtBank' | 'deliveryVanExtra'): string => {
-    for (let i = bsFyInfo.monthKeys.length - 1; i >= 0; i -= 1) {
-      const val = statementStore.byMonth[bsFyInfo.monthKeys[i]]?.[field];
+  const latestFieldInKeys = (keys: string[], field: 'cashAtBank' | 'deliveryVanExtra'): string => {
+    for (let i = keys.length - 1; i >= 0; i -= 1) {
+      const val = statementStore.byMonth[keys[i]]?.[field];
       if (val !== undefined && val !== '') return val;
     }
     return statementStore[field] || '';
   };
+  const useLatestBsFallback = isBsFyMode || !isBsSingleMonth;
+  const bsFallbackKeys = isBsFyMode ? bsFyInfo.monthKeys : bsRangeKeys;
   const monthInputs: MonthlyStatementInputs = {
     ...EMPTY_MONTH_INPUTS,
-    ...(isBsFyMode
+    ...(useLatestBsFallback
       ? {
           cashAtBank:
             savedBsMonth.cashAtBank !== undefined
               ? savedBsMonth.cashAtBank
-              : latestFyField('cashAtBank'),
+              : latestFieldInKeys(bsFallbackKeys, 'cashAtBank'),
           deliveryVanExtra:
             savedBsMonth.deliveryVanExtra !== undefined
               ? savedBsMonth.deliveryVanExtra
-              : latestFyField('deliveryVanExtra'),
+              : latestFieldInKeys(bsFallbackKeys, 'deliveryVanExtra'),
         }
       : {
           ...(statementStore.cashAtBank ? { cashAtBank: statementStore.cashAtBank } : {}),
@@ -232,37 +268,39 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
         }),
   };
 
-  // Income & Expenditure Statement figures (Full Fiscal Year OR Selected Month)
+  // Income & Expenditure Statement figures (Full Fiscal Year OR Selected Month Duration)
   const commissionIncome = periodData.commissionTotal;
   const incentiveIncome = periodData.incentiveTotal;
-  const miscIncome = isIncomeMonthly
-    ? +(inputMonthValues.miscIncome || 0)
-    : fyManualTotals.miscIncome;
+  const miscIncome = showMultiMonthHints
+    ? activeManualTotals.miscIncome
+    : +(inputMonthValues.miscIncome || 0);
   const totalIncome = commissionIncome + incentiveIncome + miscIncome;
 
   const productDeliveryCost = periodData.deliveryCostTotal;
-  const officeGodownFare = isIncomeMonthly
-    ? +(inputMonthValues.officeGodownFare || 0)
-    : fyManualTotals.officeGodownFare;
-  const productReceivedCost = isIncomeMonthly
-    ? +(inputMonthValues.productReceivedCost || 0)
-    : fyManualTotals.productReceivedCost;
-  const deliveryVanRepairCost = isIncomeMonthly
-    ? +(inputMonthValues.deliveryVanRepairCost || 0)
-    : fyManualTotals.deliveryVanRepairCost;
-  const electricityBill = isIncomeMonthly
-    ? +(inputMonthValues.electricityBill || 0)
-    : fyManualTotals.electricityBill;
-  const internetBill = isIncomeMonthly
-    ? +(inputMonthValues.internetBill || 0)
-    : fyManualTotals.internetBill;
-  const conveyance = isIncomeMonthly
-    ? +(inputMonthValues.conveyance || 0)
-    : fyManualTotals.conveyance;
+  const officeGodownFare = showMultiMonthHints
+    ? activeManualTotals.officeGodownFare
+    : +(inputMonthValues.officeGodownFare || 0);
+  const productReceivedCost = showMultiMonthHints
+    ? activeManualTotals.productReceivedCost
+    : +(inputMonthValues.productReceivedCost || 0);
+  const deliveryVanRepairCost = showMultiMonthHints
+    ? activeManualTotals.deliveryVanRepairCost
+    : +(inputMonthValues.deliveryVanRepairCost || 0);
+  const electricityBill = showMultiMonthHints
+    ? activeManualTotals.electricityBill
+    : +(inputMonthValues.electricityBill || 0);
+  const internetBill = showMultiMonthHints
+    ? activeManualTotals.internetBill
+    : +(inputMonthValues.internetBill || 0);
+  const conveyance = showMultiMonthHints
+    ? activeManualTotals.conveyance
+    : +(inputMonthValues.conveyance || 0);
   const miscExpenses =
     periodData.otherExpenseTotal +
-    (isIncomeMonthly ? +(inputMonthValues.miscExpenses || 0) : fyManualTotals.miscExpenses);
-  const salary = isIncomeMonthly ? +(inputMonthValues.salary || 0) : fyManualTotals.salary;
+    (showMultiMonthHints ? activeManualTotals.miscExpenses : +(inputMonthValues.miscExpenses || 0));
+  const salary = showMultiMonthHints
+    ? activeManualTotals.salary
+    : +(inputMonthValues.salary || 0);
 
   const totalExpenditure =
     productDeliveryCost +
@@ -278,38 +316,43 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
   const netProfit = totalIncome - totalExpenditure;
   const isProfit = netProfit >= 0;
 
-  // Fiscal Year net profit/loss through the selected Balance Sheet point (for Balance Sheet note)
-  const bsFyYtdData = computeMonthlyReportData(
-    computed,
-    proprietors,
-    incentiveRows,
-    openingCash,
-    bsFyInfo.from,
-    bsTo,
-    investorFunds,
-    openingStock,
-    displaySlabRows
-  );
-  const bsFyYtdManual = sumFiscalYearStatementInputs(
-    statementStore,
-    bsEffectiveFyStart,
-    bsTargetMonthKey
-  );
+  // Net profit/loss for the Balance Sheet accounting note (FY YTD or selected month duration)
+  const bsNoteData = isBsFyMode
+    ? computeMonthlyReportData(
+        computed,
+        proprietors,
+        incentiveRows,
+        openingCash,
+        bsFyInfo.from,
+        bsTo,
+        investorFunds,
+        openingStock,
+        displaySlabRows
+      )
+    : d;
+  const bsNoteManual = isBsFyMode
+    ? sumFiscalYearStatementInputs(statementStore, bsEffectiveFyStart, bsTargetMonthKey)
+    : sumMonthRangeStatementInputs(statementStore, normBsFrom, normBsTo);
   const bsFyYtdIncome =
-    bsFyYtdData.commissionTotal + bsFyYtdData.incentiveTotal + bsFyYtdManual.miscIncome;
+    bsNoteData.commissionTotal + bsNoteData.incentiveTotal + bsNoteManual.miscIncome;
   const bsFyYtdExpenditure =
-    bsFyYtdData.deliveryCostTotal +
-    bsFyYtdManual.officeGodownFare +
-    bsFyYtdManual.productReceivedCost +
-    bsFyYtdManual.deliveryVanRepairCost +
-    bsFyYtdManual.electricityBill +
-    bsFyYtdManual.internetBill +
-    bsFyYtdManual.conveyance +
-    bsFyYtdData.otherExpenseTotal +
-    bsFyYtdManual.miscExpenses +
-    bsFyYtdManual.salary;
+    bsNoteData.deliveryCostTotal +
+    bsNoteManual.officeGodownFare +
+    bsNoteManual.productReceivedCost +
+    bsNoteManual.deliveryVanRepairCost +
+    bsNoteManual.electricityBill +
+    bsNoteManual.internetBill +
+    bsNoteManual.conveyance +
+    bsNoteData.otherExpenseTotal +
+    bsNoteManual.miscExpenses +
+    bsNoteManual.salary;
   const bsFyYtdNetProfit = bsFyYtdIncome - bsFyYtdExpenditure;
   const bsFyYtdIsProfit = bsFyYtdNetProfit >= 0;
+  const bsNotePeriodLabel = isBsFyMode
+    ? bsFyInfo.label
+    : isBsSingleMonth
+      ? `${bsMonthName} ${bsY}`
+      : `${formatMonthKeyLabel(normBsFrom)} - ${formatMonthKeyLabel(normBsTo)}`;
   const bsThroughLabel = isBsFyMode ? `June ${bsFyInfo.endYear}` : `${bsMonthName} ${bsY}`;
 
   // Balance Sheet
@@ -442,27 +485,50 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                   />
                   মাস বেছে নিন
                 </label>
-                <select
-                  id="report-income-month-select"
-                  aria-label="মাস বেছে নিন"
-                  value={incomeMode === 'month' ? activeIncomeMonth : ''}
-                  onFocus={() => setIncomeMode('month')}
-                  onChange={(e) => {
-                    setSelectedIncomeMonth(e.target.value);
-                    setIncomeMode('month');
-                  }}
-                >
-                  {incomeMode === 'fy' && (
-                    <option value="" disabled hidden>
-                      —
-                    </option>
+                <div className="report-duration-inputs">
+                  <input
+                    id="report-income-month-from"
+                    type="month"
+                    aria-label="শুরুর মাস"
+                    title="শুরুর মাস বেছে নিন"
+                    value={incomeMode === 'month' ? incomeFromMonth : ''}
+                    onFocus={() => setIncomeMode('month')}
+                    onClick={(e) => {
+                      setIncomeMode('month');
+                      openMonthPickerSafe(e.currentTarget);
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setIncomeFromMonth(val);
+                      if (val > incomeToMonth) setIncomeToMonth(val);
+                      setIncomeMode('month');
+                    }}
+                  />
+                  <span className="report-duration-sep">–</span>
+                  <input
+                    id="report-income-month-to"
+                    type="month"
+                    aria-label="শেষের মাস"
+                    title="শেষের মাস বেছে নিন"
+                    value={incomeMode === 'month' ? incomeToMonth : ''}
+                    onFocus={() => setIncomeMode('month')}
+                    onClick={(e) => {
+                      setIncomeMode('month');
+                      openMonthPickerSafe(e.currentTarget);
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setIncomeToMonth(val);
+                      if (val < incomeFromMonth) setIncomeFromMonth(val);
+                      setIncomeMode('month');
+                    }}
+                  />
+                  {incomeMode === 'month' && !isIncomeSingleMonth && (
+                    <span className="report-duration-tag">{incRangeKeys.length} Months</span>
                   )}
-                  {allReportMonths.map((mk) => (
-                    <option key={mk} value={mk}>
-                      {formatMonthKeyLabel(mk)}
-                    </option>
-                  ))}
-                </select>
+                </div>
               </div>
             </div>
           ) : (
@@ -514,27 +580,50 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                   />
                   মাস বেছে নিন
                 </label>
-                <select
-                  id="report-month-select"
-                  aria-label="মাস বেছে নিন"
-                  value={bsMode === 'month' ? activeBsMonth : ''}
-                  onFocus={() => setBsMode('month')}
-                  onChange={(e) => {
-                    setSelectedBsMonth(e.target.value);
-                    setBsMode('month');
-                  }}
-                >
-                  {bsMode === 'fy' && (
-                    <option value="" disabled hidden>
-                      —
-                    </option>
+                <div className="report-duration-inputs">
+                  <input
+                    id="report-bs-month-from"
+                    type="month"
+                    aria-label="শুরুর মাস"
+                    title="শুরুর মাস বেছে নিন"
+                    value={bsMode === 'month' ? bsFromMonth : ''}
+                    onFocus={() => setBsMode('month')}
+                    onClick={(e) => {
+                      setBsMode('month');
+                      openMonthPickerSafe(e.currentTarget);
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setBsFromMonth(val);
+                      if (val > bsToMonth) setBsToMonth(val);
+                      setBsMode('month');
+                    }}
+                  />
+                  <span className="report-duration-sep">–</span>
+                  <input
+                    id="report-bs-month-to"
+                    type="month"
+                    aria-label="শেষের মাস"
+                    title="শেষের মাস বেছে নিন"
+                    value={bsMode === 'month' ? bsToMonth : ''}
+                    onFocus={() => setBsMode('month')}
+                    onClick={(e) => {
+                      setBsMode('month');
+                      openMonthPickerSafe(e.currentTarget);
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) return;
+                      setBsToMonth(val);
+                      if (val < bsFromMonth) setBsFromMonth(val);
+                      setBsMode('month');
+                    }}
+                  />
+                  {bsMode === 'month' && !isBsSingleMonth && (
+                    <span className="report-duration-tag">{bsRangeKeys.length} Months</span>
                   )}
-                  {allReportMonths.map((mk) => (
-                    <option key={mk} value={mk}>
-                      {formatMonthKeyLabel(mk)}
-                    </option>
-                  ))}
-                </select>
+                </div>
               </div>
             </div>
           )}
@@ -546,14 +635,14 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                   <div>
                     <div className="fs-inputs-title">
                       Income &amp; Expenditure Inputs —{' '}
-                      {isIncomeMonthly
-                        ? formatMonthKeyLabel(activeIncomeMonth)
-                        : `${fyInfo.label} (${formatMonthKeyLabel(effectiveInputMonth)})`}
+                      {showMultiMonthHints
+                        ? `${activePeriodLabel} (${formatMonthKeyLabel(effectiveInputMonth)})`
+                        : formatMonthKeyLabel(normIncFrom)}
                     </div>
                     <div className="fs-inputs-sub">
-                      {isIncomeMonthly
-                        ? `${formatMonthKeyLabel(activeIncomeMonth)} মাসের আয় ও খরচ লিখুন — নিচের Statement-এ যুক্ত হবে (প্রিন্টে লুকানো থাকবে)`
-                        : `অর্থবছরের (${fyInfo.label}) প্রতি মাসের আয় ও খরচ লিখুন — ১২ মাসের মোট যোগফল নিচের Statement-এ যুক্ত হবে (প্রিন্টে লুকানো থাকবে)`}
+                      {showMultiMonthHints
+                        ? `নির্বাচিত সময়সীমার (${activePeriodLabel}) প্রতি মাসের আয় ও খরচ লিখুন — মোট ${inputSelectorMonthKeys.length} মাসের যোগফল নিচের Statement-এ যুক্ত হবে (প্রিন্টে লুকানো থাকবে)`
+                        : `${formatMonthKeyLabel(normIncFrom)} মাসের আয় ও খরচ লিখুন — নিচের Statement-এ যুক্ত হবে (প্রিন্টে লুকানো থাকবে)`}
                     </div>
                   </div>
                   <button
@@ -567,15 +656,17 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
 
                 {inputsOpen && (
                   <div className="fs-inputs-body">
-                    {!isIncomeMonthly && (
+                    {showMultiMonthHints && (
                       <div className="report-month-picker" style={{ marginBottom: 14 }}>
-                        <label htmlFor="fs-input-month-select">ইনপুটের মাস ({fyInfo.label})</label>
+                        <label htmlFor="fs-input-month-select">
+                          ইনপুটের মাস ({activePeriodLabel})
+                        </label>
                         <select
                           id="fs-input-month-select"
                           value={effectiveInputMonth}
                           onChange={(e) => setSelectedInputMonth(e.target.value)}
                         >
-                          {fyInfo.monthKeys.map((mk) => (
+                          {inputSelectorMonthKeys.map((mk) => (
                             <option key={mk} value={mk}>
                               {formatMonthKeyLabel(mk)}
                             </option>
@@ -598,10 +689,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                             })
                           }
                         />
-                        {!isIncomeMonthly &&
-                          fyManualTotals.miscIncome !== (+inputMonthValues.miscIncome || 0) && (
+                        {showMultiMonthHints &&
+                          activeManualTotals.miscIncome !== (+inputMonthValues.miscIncome || 0) && (
                             <div className="fs-input-hint">
-                              Total ({fyInfo.label}): Tk. {fmtAmountBDT(fyManualTotals.miscIncome)}
+                              Total ({activePeriodLabel}): Tk.{' '}
+                              {fmtAmountBDT(activeManualTotals.miscIncome)}
                             </div>
                           )}
                       </div>
@@ -618,12 +710,12 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                             })
                           }
                         />
-                        {!isIncomeMonthly &&
-                          fyManualTotals.officeGodownFare !==
+                        {showMultiMonthHints &&
+                          activeManualTotals.officeGodownFare !==
                             (+inputMonthValues.officeGodownFare || 0) && (
                             <div className="fs-input-hint">
-                              Total ({fyInfo.label}): Tk.{' '}
-                              {fmtAmountBDT(fyManualTotals.officeGodownFare)}
+                              Total ({activePeriodLabel}): Tk.{' '}
+                              {fmtAmountBDT(activeManualTotals.officeGodownFare)}
                             </div>
                           )}
                       </div>
@@ -640,12 +732,12 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                             })
                           }
                         />
-                        {!isIncomeMonthly &&
-                          fyManualTotals.productReceivedCost !==
+                        {showMultiMonthHints &&
+                          activeManualTotals.productReceivedCost !==
                             (+inputMonthValues.productReceivedCost || 0) && (
                             <div className="fs-input-hint">
-                              Total ({fyInfo.label}): Tk.{' '}
-                              {fmtAmountBDT(fyManualTotals.productReceivedCost)}
+                              Total ({activePeriodLabel}): Tk.{' '}
+                              {fmtAmountBDT(activeManualTotals.productReceivedCost)}
                             </div>
                           )}
                       </div>
@@ -662,12 +754,12 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                             })
                           }
                         />
-                        {!isIncomeMonthly &&
-                          fyManualTotals.deliveryVanRepairCost !==
+                        {showMultiMonthHints &&
+                          activeManualTotals.deliveryVanRepairCost !==
                             (+inputMonthValues.deliveryVanRepairCost || 0) && (
                             <div className="fs-input-hint">
-                              Total ({fyInfo.label}): Tk.{' '}
-                              {fmtAmountBDT(fyManualTotals.deliveryVanRepairCost)}
+                              Total ({activePeriodLabel}): Tk.{' '}
+                              {fmtAmountBDT(activeManualTotals.deliveryVanRepairCost)}
                             </div>
                           )}
                       </div>
@@ -684,12 +776,12 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                             })
                           }
                         />
-                        {!isIncomeMonthly &&
-                          fyManualTotals.electricityBill !==
+                        {showMultiMonthHints &&
+                          activeManualTotals.electricityBill !==
                             (+inputMonthValues.electricityBill || 0) && (
                             <div className="fs-input-hint">
-                              Total ({fyInfo.label}): Tk.{' '}
-                              {fmtAmountBDT(fyManualTotals.electricityBill)}
+                              Total ({activePeriodLabel}): Tk.{' '}
+                              {fmtAmountBDT(activeManualTotals.electricityBill)}
                             </div>
                           )}
                       </div>
@@ -706,12 +798,12 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                             })
                           }
                         />
-                        {!isIncomeMonthly &&
-                          fyManualTotals.internetBill !==
+                        {showMultiMonthHints &&
+                          activeManualTotals.internetBill !==
                             (+inputMonthValues.internetBill || 0) && (
                             <div className="fs-input-hint">
-                              Total ({fyInfo.label}): Tk.{' '}
-                              {fmtAmountBDT(fyManualTotals.internetBill)}
+                              Total ({activePeriodLabel}): Tk.{' '}
+                              {fmtAmountBDT(activeManualTotals.internetBill)}
                             </div>
                           )}
                       </div>
@@ -728,10 +820,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                             })
                           }
                         />
-                        {!isIncomeMonthly &&
-                          fyManualTotals.conveyance !== (+inputMonthValues.conveyance || 0) && (
+                        {showMultiMonthHints &&
+                          activeManualTotals.conveyance !== (+inputMonthValues.conveyance || 0) && (
                             <div className="fs-input-hint">
-                              Total ({fyInfo.label}): Tk. {fmtAmountBDT(fyManualTotals.conveyance)}
+                              Total ({activePeriodLabel}): Tk.{' '}
+                              {fmtAmountBDT(activeManualTotals.conveyance)}
                             </div>
                           )}
                       </div>
@@ -749,18 +842,18 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                           }
                         />
                         {(periodData.otherExpenseTotal > 0 ||
-                          (!isIncomeMonthly &&
-                            fyManualTotals.miscExpenses !==
+                          (showMultiMonthHints &&
+                            activeManualTotals.miscExpenses !==
                               (+inputMonthValues.miscExpenses || 0))) && (
                           <div className="fs-input-hint">
-                            {!isIncomeMonthly &&
-                              fyManualTotals.miscExpenses !==
+                            {showMultiMonthHints &&
+                              activeManualTotals.miscExpenses !==
                                 (+inputMonthValues.miscExpenses || 0) &&
-                              `Manual Total: Tk. ${fmtAmountBDT(fyManualTotals.miscExpenses)}`}
+                              `Manual Total: Tk. ${fmtAmountBDT(activeManualTotals.miscExpenses)}`}
                             {periodData.otherExpenseTotal > 0 &&
                               `${
-                                !isIncomeMonthly &&
-                                fyManualTotals.miscExpenses !==
+                                showMultiMonthHints &&
+                                activeManualTotals.miscExpenses !==
                                   (+inputMonthValues.miscExpenses || 0)
                                   ? ' · '
                                   : ''
@@ -781,10 +874,11 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                             onUpdateStatementMonth(effectiveInputMonth, { salary: e.target.value })
                           }
                         />
-                        {!isIncomeMonthly &&
-                          fyManualTotals.salary !== (+inputMonthValues.salary || 0) && (
+                        {showMultiMonthHints &&
+                          activeManualTotals.salary !== (+inputMonthValues.salary || 0) && (
                             <div className="fs-input-hint">
-                              Total ({fyInfo.label}): Tk. {fmtAmountBDT(fyManualTotals.salary)}
+                              Total ({activePeriodLabel}): Tk.{' '}
+                              {fmtAmountBDT(activeManualTotals.salary)}
                             </div>
                           )}
                       </div>
@@ -797,7 +891,9 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                 <h2 className="bs-a4-title">FINANCIAL STATEMENT</h2>
                 <div className="bs-a4-subtitle">
                   {isIncomeMonthly
-                    ? `For the Month Ended ${incLastDay} ${incMonthName} ${incY} (1 ${incMonthName} ${incY} – ${incLastDay} ${incMonthName} ${incY})`
+                    ? isIncomeSingleMonth
+                      ? `For the Month Ended ${incLastDay} ${incMonthName} ${incY} (1 ${incMonthName} ${incY} – ${incLastDay} ${incMonthName} ${incY})`
+                      : `For the Period 1 ${incStartMonthName} ${incStartY} – ${incLastDay} ${incMonthName} ${incY} (${incRangeKeys.length} Months)`
                     : `For the Fiscal Year Ended 30 June ${fyInfo.endYear} (1 July ${fyInfo.startYear} – 30 June ${fyInfo.endYear})`}
                 </div>
 
@@ -881,7 +977,9 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                     <tr className="bs-total-row">
                       <td>
                         {isIncomeMonthly
-                          ? `NET ${isProfit ? 'PROFIT' : 'LOSS'} FOR ${incMonthName.toUpperCase()} ${incY}`
+                          ? isIncomeSingleMonth
+                            ? `NET ${isProfit ? 'PROFIT' : 'LOSS'} FOR ${incMonthName.toUpperCase()} ${incY}`
+                            : `NET ${isProfit ? 'PROFIT' : 'LOSS'} FOR ${incStartMonthName.toUpperCase()} ${incStartY} - ${incMonthName.toUpperCase()} ${incY}`
                           : `NET ${isProfit ? 'PROFIT' : 'LOSS'} FOR JULY ${fyInfo.startYear} - JUNE ${fyInfo.endYear}`}
                       </td>
                       <td className="bs-amt-col">{fmtAmountBDT(netProfit)}</td>
@@ -891,8 +989,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
 
                 <div className="bs-a4-note">
                   <strong>
-                    Net {isProfit ? 'profit' : 'loss'} (
-                    {isIncomeMonthly ? `${incMonthName} ${incY}` : fyInfo.label}):
+                    Net {isProfit ? 'profit' : 'loss'} ({activePeriodLabel}):
                   </strong>{' '}
                   Tk. {fmtAmountBDT(totalIncome)} total income less Tk.{' '}
                   {fmtAmountBDT(totalExpenditure)} total expenditure = Tk. {fmtAmountBDT(netProfit)}.
@@ -1029,7 +1126,7 @@ export const MonthlyReportView: React.FC<MonthlyReportViewProps> = ({
                   classified as a current liability (Tk. {fmtAmountBDT(accountsPayable)}). Capital
                   &amp; Other Equity is a balancing figure based on the supplied assets and
                   liability figures; it is not a verified capital-account balance. The{' '}
-                  {bsFyInfo.label} net {bsFyYtdIsProfit ? 'profit' : 'loss'} of Tk.{' '}
+                  {bsNotePeriodLabel} net {bsFyYtdIsProfit ? 'profit' : 'loss'} of Tk.{' '}
                   {fmtAmountBDT(Math.abs(bsFyYtdNetProfit))} (through {bsThroughLabel}) is included
                   within this balancing equity figure and must not be added again.
                 </div>

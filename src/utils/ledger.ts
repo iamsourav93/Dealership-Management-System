@@ -2054,3 +2054,56 @@ export function sumFiscalYearStatementInputs(
     salary: sumField('salary'),
   };
 }
+
+export function getMonthKeysInRange(fromMonthKey: string, toMonthKey: string): string[] {
+  const valid = /^\d{4}-\d{2}$/;
+  if (!valid.test(fromMonthKey) || !valid.test(toMonthKey)) return [];
+  const startKey = fromMonthKey <= toMonthKey ? fromMonthKey : toMonthKey;
+  const endKey = fromMonthKey <= toMonthKey ? toMonthKey : fromMonthKey;
+  let [y, m] = startKey.split('-').map(Number);
+  const [endY, endM] = endKey.split('-').map(Number);
+  const keys: string[] = [];
+  let guard = 0;
+  while ((y < endY || (y === endY && m <= endM)) && guard < 240) {
+    keys.push(`${y}-${String(m).padStart(2, '0')}`);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    guard += 1;
+  }
+  return keys;
+}
+
+export function sumMonthRangeStatementInputs(
+  store: FinancialStatementStore,
+  fromMonthKey: string,
+  toMonthKey: string
+): {
+  miscIncome: number;
+  officeGodownFare: number;
+  productReceivedCost: number;
+  deliveryVanRepairCost: number;
+  electricityBill: number;
+  internetBill: number;
+  conveyance: number;
+  miscExpenses: number;
+  salary: number;
+} {
+  const eligibleKeys = getMonthKeysInRange(fromMonthKey, toMonthKey);
+  const sumField = (field: keyof MonthlyStatementInputs) =>
+    eligibleKeys.reduce((acc, mk) => acc + (+(store.byMonth[mk]?.[field] || 0)), 0);
+
+  return {
+    miscIncome: sumField('miscIncome'),
+    officeGodownFare: sumField('officeGodownFare'),
+    productReceivedCost: sumField('productReceivedCost'),
+    deliveryVanRepairCost: sumField('deliveryVanRepairCost'),
+    electricityBill: sumField('electricityBill'),
+    internetBill: sumField('internetBill'),
+    conveyance: sumField('conveyance'),
+    miscExpenses: sumField('miscExpenses'),
+    salary: sumField('salary'),
+  };
+}

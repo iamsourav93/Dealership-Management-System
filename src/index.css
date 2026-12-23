@@ -558,15 +558,36 @@ body.dark-mode #dark-mode-toggle .icon-moon { display: block; }
   display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 18px;
 }
 .report-pickers-row .report-month-picker { margin-bottom: 0; }
-.report-month-picker { display: flex; align-items: center; gap: 9px; margin-bottom: 18px; font-size: 12.5px; font-weight: 600; color: var(--text-mid); }
+.report-month-picker { display: flex; align-items: center; gap: 9px; margin-bottom: 18px; font-size: 12.5px; font-weight: 600; color: var(--text-mid); flex-wrap: wrap; }
 .report-month-picker label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
 .report-month-picker input[type="radio"] { accent-color: var(--teal); cursor: pointer; margin: 0; }
 .report-month-picker.active label { color: var(--teal-deep); }
-.report-month-picker.active select { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-wash); }
-.report-month-picker select {
+.report-month-picker.active select,
+.report-month-picker.active input[type="month"] { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-wash); }
+.report-month-picker select,
+.report-month-picker input[type="month"] {
   border: 1px solid var(--paper-line); border-radius: var(--radius-sm); padding: 7px 12px;
   font-size: 12.5px; font-family: inherit; background: var(--paper-card); color: var(--text); cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  color-scheme: light;
+}
+body.dark-mode .report-month-picker input[type="month"] { color-scheme: dark; }
+.report-month-picker input[type="month"]::-webkit-calendar-picker-indicator {
+  cursor: pointer; opacity: 0.72;
+}
+.report-month-picker input[type="month"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+}
+.report-duration-inputs {
+  display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap;
+}
+.report-duration-sep {
+  color: var(--text-faint); font-size: 12px; font-weight: 600;
+}
+.report-duration-tag {
+  font-size: 11px; font-weight: 600; color: var(--teal-deep);
+  background: var(--teal-wash); border: 1px solid var(--teal-mid);
+  padding: 2px 8px; border-radius: 6px; white-space: nowrap;
 }
 .report-paper {
   max-width: 760px; margin: 0 auto; background: #FFFFFF; border: 1px solid var(--paper-line);
